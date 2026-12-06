@@ -157,6 +157,11 @@ func (c *Checker) Check(cmd string, o Options) Decision {
 	if d, bad := c.scanPaths(f, mode); bad {
 		return d
 	}
+	if mode == core.ModeStandard {
+		if d, hit := denylistCheck(f); hit {
+			return d
+		}
+	}
 	return Decision{Verdict: Allow, Cmd: out, Rule: mode}
 }
 

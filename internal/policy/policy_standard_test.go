@@ -15,7 +15,8 @@ func TestStandardAndFull(t *testing.T) {
 	}{
 		{"", "rm -rf /tmp/x", Allow},
 		{core.ModeStandard, "apt-get install -y nginx", Allow},
-		{core.ModeStandard, "echo a > /etc/hosts", Allow},
+		{core.ModeStandard, "echo a >> /tmp/x", Allow},
+		{core.ModeStandard, "echo a > /etc/hosts", Confirm},
 		{core.ModeStandard, "sed -i s/a/b/ f", Allow},
 		{core.ModeStandard, "systemctl restart nginx", Allow},
 		{core.ModeStandard, "docker compose up -d", Allow},

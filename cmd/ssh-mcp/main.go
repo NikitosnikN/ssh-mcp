@@ -13,11 +13,13 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/urfave/cli/v3"
+
 	"github.com/NikitosnikN/ssh-mcp/internal/client"
 	"github.com/NikitosnikN/ssh-mcp/internal/config"
 	"github.com/NikitosnikN/ssh-mcp/internal/engine"
+	"github.com/NikitosnikN/ssh-mcp/internal/policy"
 	"github.com/NikitosnikN/ssh-mcp/internal/server"
-	"github.com/urfave/cli/v3"
 )
 
 // version is overridden at build time: -ldflags "-X main.version=v0.1.0".
@@ -128,7 +130,12 @@ func runServe(ctx context.Context, args []string, f serveFlags, stderr io.Writer
 		return detachServe(ctx, args, cfg, stderr)
 	}
 
-	eng, err := engine.New(cfg)
+	checker, err := policy.New(cfg.Policy)
+	if err != nil {
+		fmt.Fprintf(stderr, "ssh-mcp: policy: %v\n", err)
+		return client.ExitUsage
+	}
+	eng, err := engine.New(cfg, engine.WithGuard(policyGuard{checker}))
 	if err != nil {
 		fmt.Fprintf(stderr, "ssh-mcp: engine: %v\n", err)
 		return client.ExitFail

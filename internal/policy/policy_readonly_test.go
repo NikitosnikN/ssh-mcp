@@ -137,7 +137,7 @@ func TestReadonlyDeny(t *testing.T) {
 		{"mkdir d", Deny, "not-allowlisted"},
 		{"bash -c ls", Deny, "not-allowlisted"},
 		{"sh -c ls", Deny, "not-allowlisted"},
-		{"python3 -c 1", Deny, "not-allowlisted"},
+		{"python3 -c 1", Deny, "python3:deny-arg"},
 		{"eval ls", Deny, "builtin"},
 		{"exec ls", Deny, "builtin"},
 		{"source ./x", Deny, "builtin"},

@@ -10,5 +10,13 @@ func registry() [][]Rule {
 	return [][]Rule{
 		filesRules,
 		shellRules,
+		systemRules,
+		servicesRules,
+		networkRules,
+		containersRules,
+		packagesRules,
+		disksRules,
+		gitRules,
+		toolsRules,
 	}
 }
