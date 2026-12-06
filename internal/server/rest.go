@@ -62,6 +62,12 @@ var endpoints = []endpoint{
 	decodeCall("policy", func(e core.Engine, ctx context.Context, c core.Caller, r core.PolicyRequest) (*core.Response, error) {
 		return e.Policy(ctx, c, r)
 	}),
+	decodeCall("wait", func(e core.Engine, ctx context.Context, c core.Caller, r core.WaitRequest) (*core.Response, error) {
+		return e.Wait(ctx, c, r)
+	}),
+	decodeCall("logs", func(e core.Engine, ctx context.Context, c core.Caller, r core.LogsRequest) (*core.Response, error) {
+		return e.Logs(ctx, c, r)
+	}),
 }
 
 // restHandler serves POST /api/v1/<name>: JSON core request in, JSON

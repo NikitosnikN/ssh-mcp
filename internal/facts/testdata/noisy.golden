@@ -1,0 +1,15 @@
+ax52-host13 Ubuntu 24.04.5 LTS 6.8.0-151-generic up 12d load 0.21/0.30/0.28 cpu16 bwrap
+mem 6.5/63G swap 0/4G
+disk / 18G/1.8T 1% | /boot 195M/977M 20%
+raid md2 raid5 ok, md1 raid1 ok, md0 raid1 ok
+ports public: 22 sshd, 80,443 nginx | local: 5432 postgres, 53 systemd-resolve
+docker 3/4 running; unhealthy: api
+failed units: motd-news.service
+top cpu: 1234 node 12%, 900 postgres 2.4%, 800 dockerd 1.9%, 700 sshd 0.5%, 1 systemd 0.1%
+top mem: 900 postgres 15%, 1234 node 4.5%, 800 dockerd 1.1%, 700 sshd 0.0%, 1 systemd 0.0%
+pending: reboot required, 2 upgradable
+err: ×7 nginx: connect() to <*> failed (<NUM>: No such file or directory)
+err: kernel: Out of memory: Killed process 4242 (java) total-vm:8123456kB
+err: postfix/smtpd: unknown[203.0.113.9]: SASL LOGIN authentication failed
+err: … 2 more errors
+err: sshd preauth noise ×120

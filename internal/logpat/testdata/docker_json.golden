@@ -1,0 +1,4 @@
+200 lines → 3 templates, 20 err, 16 warn (12-06 14:00–14:03)
+×20 E db query failed: context deadline exceeded  (12-06 14:00–14:03)
+×16 W slow request  (12-06 14:00–14:03)
+×164 I request handled  (12-06 14:00–14:03)

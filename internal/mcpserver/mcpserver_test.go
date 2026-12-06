@@ -95,12 +95,14 @@ func TestToolsListNamesAndBudget(t *testing.T) {
 			t.Errorf("tool %s description too long (%d)", tl.Name, len(tl.Description))
 		}
 	}
-	want := []string{"fs", "job", "output", "overview", "policy", "run", "session"}
+	want := []string{"fs", "job", "logs", "output", "overview", "policy", "run", "session", "wait"}
 	if strings.Join(sorted(names), ",") != strings.Join(want, ",") {
 		t.Fatalf("tools = %v, want %v", names, want)
 	}
 	b, _ := json.Marshal(res)
-	const budget = 6500
+	// 7000: the wait tool (21 input properties) adds ~1KB on top of the 5.5KB of the other tools.
+	// 8000: the logs tool (16 input properties, ~1.1KB) was added after wait.
+	const budget = 8000
 	t.Logf("tools/list size: %d bytes (budget %d)", len(b), budget)
 	if len(b) > budget {
 		t.Errorf("tools/list is %d bytes, budget %d", len(b), budget)

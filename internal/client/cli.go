@@ -10,8 +10,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/NikitosnikN/ssh-mcp/internal/core"
 	"github.com/urfave/cli/v3"
+
+	"github.com/NikitosnikN/ssh-mcp/internal/core"
 )
 
 // Exit codes.
@@ -142,6 +143,8 @@ func (c *CLI) commands() []*cli.Command {
 		c.hostsCmd(),
 		c.policyCmd(),
 		c.fsCmd(),
+		c.waitCmd(),
+		c.logsCmd(),
 		c.trustCmd(),
 		c.versionCmd(),
 	}

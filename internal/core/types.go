@@ -21,6 +21,8 @@ type Engine interface {
 	Overview(ctx context.Context, c Caller, req OverviewRequest) (*Response, error)
 	Session(ctx context.Context, c Caller, req SessionRequest) (*Response, error)
 	Policy(ctx context.Context, c Caller, req PolicyRequest) (*Response, error)
+	Wait(ctx context.Context, c Caller, req WaitRequest) (*Response, error)
+	Logs(ctx context.Context, c Caller, req LogsRequest) (*Response, error)
 }
 
 // Caller identifies who is calling. Namespace isolates sessions between

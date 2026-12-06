@@ -1,0 +1,5 @@
+151 lines → 3 templates, 14 err, 5 warn (12-06 14:00)
+×14 E worker: job <NUM> failed  (12-06 14:00)
+    ↳ requests.exceptions.ConnectionError: HTTPSConnectionPool(host='api.example.com', port=<NUM>): Max retries exceeded
+×5 W worker: retrying job <NUM> (attempt <NUM>/<NUM>)  (12-06 14:00)
+×20 I worker: job <NUM> done in <DUR>  (12-06 14:00)

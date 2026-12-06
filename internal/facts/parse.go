@@ -36,9 +36,7 @@ func Parse(raw []byte) *Facts {
 		b := strings.TrimPrefix(v, "NTPSynchronized=") == "yes"
 		f.NTPSynced = &b
 	}
-	for _, l := range lines(secs["errors"]) {
-		f.Errors = append(f.Errors, truncate(l, 160))
-	}
+	f.Errors = summarizeErrors(lines(secs["errors"]))
 	f.Bwrap = firstLine(secs["bwrap"]) == "yes"
 	return f
 }

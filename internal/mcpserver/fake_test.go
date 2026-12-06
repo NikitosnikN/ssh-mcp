@@ -14,6 +14,10 @@ type fakeEngine struct {
 	runs    []core.RunRequest
 	outputs []core.OutputRequest
 	sess    []core.SessionRequest
+	waits   []core.WaitRequest
+	waitFn  func(core.WaitRequest) (*core.Response, error)
+	logs    []core.LogsRequest
+	logsFn  func(core.LogsRequest) (*core.Response, error)
 
 	runFn     func(core.RunRequest) (*core.Response, error)
 	outputFn  func(core.OutputRequest) (*core.Response, error)
@@ -79,4 +83,15 @@ func (f *fakeEngine) Session(_ context.Context, c core.Caller, r core.SessionReq
 func (f *fakeEngine) Policy(_ context.Context, c core.Caller, _ core.PolicyRequest) (*core.Response, error) {
 	f.note(c)
 	return &core.Response{Text: "policy"}, nil
+}
+
+func (f *fakeEngine) Wait(_ context.Context, c core.Caller, r core.WaitRequest) (*core.Response, error) {
+	f.note(c)
+	f.mu.Lock()
+	f.waits = append(f.waits, r)
+	f.mu.Unlock()
+	if f.waitFn != nil {
+		return f.waitFn(r)
+	}
+	return &core.Response{Text: "wait ok"}, nil
 }

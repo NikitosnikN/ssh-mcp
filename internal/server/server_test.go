@@ -78,6 +78,7 @@ func TestRESTEndpoints(t *testing.T) {
 		"overview": `{"host":"prod"}`,
 		"session":  `{"action":"hosts"}`,
 		"policy":   `{"cmd":"ls"}`,
+		"wait":     `{"host":"prod","for":[{"port":8080},{"http":"http://x/h","status":200}],"any":true,"timeout":"30s"}`,
 	}
 	eng := &fakeEngine{}
 	_, ts := newTestServer(t, eng, nil)
@@ -358,7 +359,7 @@ func TestMCPEndToEnd(t *testing.T) {
 	}
 	defer cs.Close()
 	tools, err := cs.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 7 {
+	if err != nil || len(tools.Tools) != 9 {
 		t.Fatalf("tools = %v, %v", tools, err)
 	}
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "run", Arguments: map[string]any{"host": "prod", "cmds": []any{"id"}}})

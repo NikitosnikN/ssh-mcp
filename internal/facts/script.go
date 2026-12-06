@@ -82,7 +82,7 @@ if has timedatectl; then T timedatectl show -p NTPSynchronized 2>/dev/null; fi
 
 S errors
 if has journalctl; then
-  T journalctl -p err --since -1h -n 3 -o cat --no-pager 2>/dev/null
+  T journalctl -p err --since -1h -n 200 -o short --no-pager 2>/dev/null
 fi
 
 S bwrap

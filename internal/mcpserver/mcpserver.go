@@ -64,7 +64,7 @@ const (
 // maxConfirmRounds bounds elicitation retries for one tool call.
 const maxConfirmRounds = 3
 
-// New builds an MCP server with the 7 ssh-mcp tools and 3 resources.
+// New builds an MCP server with the 8 ssh-mcp tools and 3 resources.
 func New(eng core.Engine, opts Options) *mcp.Server {
 	v := opts.Version
 	if v == "" {
@@ -108,6 +108,12 @@ func New(eng core.Engine, opts Options) *mcp.Server {
 		schemaFor[core.PolicyRequest](nil), func(ctx context.Context, _ *mcp.CallToolRequest, c core.Caller, in core.PolicyRequest) (*core.Response, error) {
 			return eng.Policy(ctx, c, in)
 		})
+	addTool(h, srv, "wait",
+		"Block until conditions hold: port, tcp, http, service, file, new log line, cmd, job, process. Replaces sleep+check loops.",
+		schemaFor[core.WaitRequest](nil), func(ctx context.Context, _ *mcp.CallToolRequest, c core.Caller, in core.WaitRequest) (*core.Response, error) {
+			return eng.Wait(ctx, c, in)
+		})
+	addLogsTool(h, srv, eng)
 
 	srv.AddResource(&mcp.Resource{URI: uriHosts, Name: "hosts", MIMEType: "text/plain",
 		Description: "Known host aliases"}, h.readFixed(func(ctx context.Context, c core.Caller) (*core.Response, error) {

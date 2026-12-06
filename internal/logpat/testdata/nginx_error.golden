@@ -1,0 +1,4 @@
+200 lines → 3 templates, 134 err, 66 warn (12-06 14:00–14:03)
+×68 E nginx: open() <*> failed (<NUM>: No such file or directory), client: <IP>, server: example.com, request: "GET <*> HTTP/<NUM>", host: "example.com"  (12-06 14:00–14:03)
+×66 E nginx: connect() failed (<NUM>: Connection refused) while connecting to upstream, client: <IP>, server: example.com, request: "GET /api/v1/users HTTP/<NUM>", upstream: "http://<IP>/api/v1/users", host: "example.com"  (12-06 14:00–14:03)
+×66 W nginx: upstream server temporarily disabled while connecting to upstream, client: <IP>, server: example.com, request: "GET / HTTP/<NUM>", upstream: "http://<IP>/", host: "example.com"  (12-06 14:00–14:03)

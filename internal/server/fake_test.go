@@ -54,6 +54,9 @@ func (f *fakeEngine) Session(_ context.Context, c core.Caller, r core.SessionReq
 func (f *fakeEngine) Policy(_ context.Context, c core.Caller, r core.PolicyRequest) (*core.Response, error) {
 	return f.do(c, r, "policy")
 }
+func (f *fakeEngine) Wait(_ context.Context, c core.Caller, r core.WaitRequest) (*core.Response, error) {
+	return f.do(c, r, "wait")
+}
 
 func (f *fakeEngine) snapshot() (core.Caller, any) {
 	f.mu.Lock()

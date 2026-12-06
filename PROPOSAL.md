@@ -95,6 +95,7 @@ ssh-mcp/
     policy/     bash parsing (mvdan.cc/sh), allowlist, profiles, explain
     output/     output ring store, shaping, truncation, diff, secret redaction
     facts/      overview collectors and parsers for popular commands
+    logpat/     log level detection, token masking, template clustering and rendering (pure)
     sftpfs/     file read/write over SFTP
     mcp/        tool definitions and handlers
     api/        REST /api/v1 for the CLI
@@ -201,6 +202,19 @@ How a job survives an SSH connection drop depends on the session mode:
 
 - **standard:** the job is started on the host detached from the channel — `setsid nohup bash -c '<cmd>' >$RT/jobs/j3.out 2>&1; echo $? >$RT/jobs/j3.rc`, where `$RT` is the session's temporary directory on the host (§7.5). A dropped connection or an ssh-mcp restart does not kill the process; after reconnecting, the server resumes reading output from the saved offset.
 - **readonly:** nothing is written on the host; the job lives in the SSH channel and its output is streamed directly to local storage. If the connection drops, the job is marked `lost`; this is the deliberate price of the "touch nothing" mode.
+
+### 5.5 Waiting for a condition — `wait`
+
+Agents otherwise wait with repeated `sleep N; check` calls, and every round-trip costs tokens. `wait` blocks inside **one** call until a condition holds on the host or a timeout passes (default 60s, max 15m; check interval default 1s, min 200ms):
+
+```json
+{"for": [{"port": 8080}, {"http": "http://127.0.0.1:8080/health", "status": 200}], "timeout": "2m"}
+```
+
+- **Conditions** (`for[]`, each sets exactly one kind): `port` (listening on the host), `tcp` (`host:port` reachable from the host), `http` (URL fetched from the host with curl; `status`, default any 2xx/3xx; `contains` on the body), `service` (`systemctl is-active` equals `state`, default `active`), `file` (exists), `log` / `unit` (a line matching `pattern`, an ERE, **written after the wait started**: the engine records the file size or journal cursor first), `cmd` (exits 0; optional `contains` on stdout), `job` (a background job has finished), `process` (`pgrep -f`). `absent: true` inverts `port`, `tcp`, `file` and `process`. All must hold, or one of them with `any: true`.
+- **Execution:** all conditions except `job` are checked by one generated POSIX sh script that loops on the host over a single SSH channel, so there are no client-side polling round-trips. `job` conditions are watched in the engine and run in parallel with the script. Cancelling the call kills the remote script like any other command. The script runs in the session cwd/env.
+- **Policy:** the generated script is internal and bypasses the guard, but every user-supplied `cmd` goes through the guard in the session's mode first. A denial ends the call before anything runs; a confirmation request counts as a denial because `wait` cannot ask. In `readonly`, the built-in kinds are allowed and run under the same bwrap wrapper as `run`.
+- **Result:** one line per condition plus a summary, e.g. `wait ok 12.4s (all)` / `✓ port 8080` / `✓ http://127.0.0.1:8080/health 200`. On timeout: `wait timeout 60s (all): 1/2 met` and the unmet lines show the last observed value (`✗ service nginx: activating`); the call is `failed` (CLI exit 1). A `log` / `unit` match includes the matching line. Structured data is in `Response.Data`. Audited as action `wait`.
 
 ## 6. Policies and read-only mode
 
@@ -330,7 +344,22 @@ Config: `readonly.sandbox: auto` (default — bwrap if it works), `bwrap` (refus
 
 ### 6.5 Denylist for `standard`
 
-These require confirmation (MCP elicitation; over HTTP without elicitation support — a denial with a `confirm_token` that the agent passes back on retry): `rm -r` on paths of depth ≤ 2 and `/`, `mkfs*`, `dd of=/dev/*`, `wipefs`, `shred`, `fdisk/parted` with changes, `shutdown/reboot/poweroff/halt`, `systemctl stop|disable|mask` for `sshd`/`network*`, `iptables -F/-P DROP`, `ufw disable|reset`, `chmod/chown -R` on `/` or `/etc`, `userdel`, `passwd`, `crontab -r`, `docker system prune -a`, `kubectl delete` in a namespace from the protected list.
+These require confirmation (verdict `confirm`, never `deny`; MCP elicitation, or over HTTP without elicitation support — a denial with a `confirm_token` that the agent passes back on retry). The check is AST-based (`internal/policy/denylist*.go`): it covers pipelines, lists, subshells, `$(...)`, `bash -c '...'`/`sh -c`/`su -c`/`eval` with a literal string (re-parsed), and the wrappers `sudo`/`doas`/`env`/`timeout`/`nice`/`ionice`/`nohup`/`stdbuf`/`xargs`/`command`/`exec`/`time`/`watch`. The first hit wins; rule id `standard:<cmd>:<rule>`. Sensitive paths (§6.2, `deny_paths`) are checked first and still deny. Run-time values (`$VAR`, `$(...)`) in a destructive position fail towards confirmation.
+
+| Area | Confirm |
+|---|---|
+| `rm` | `-r/-R/--recursive` on `/`, an absolute path of depth ≤ 2 (`/etc`, `/var/lib`, `/home/x`; `/tmp/x` is exempt), `~`, `$HOME`, `.`, `..`, `*`, `./*`, `.*`, or a glob at depth ≤ 2 (`/var/*`); a dynamic path of depth ≤ 3; `--no-preserve-root`; any `rm` of `/etc/passwd`, `shadow`, `sudoers`, `fstab`, `/boot/*`. Not: `rm -rf build/`, `./node_modules`, `/var/tmp/x/y` |
+| Disks | `mkfs*`, `mke2fs`, `dd of=/dev/*` (not null/zero/shm) or `of=$VAR`, `wipefs -a/-o`, `shred`, `blkdiscard`, `fdisk/sfdisk/gdisk/sgdisk/cfdisk/parted` unless list-only (`-l`, `print`, `-p`), `mdadm --stop/--remove/--fail/--zero-superblock/--create`, `pvremove/vgremove/lvremove`, `zpool|zfs destroy`, `cryptsetup luksFormat/erase/...` |
+| Power | `shutdown`, `reboot`, `poweroff`, `halt`, `init 0\|6`, `systemctl reboot\|poweroff\|halt\|kexec\|isolate rescue\|emergency` (`shutdown -c` is fine) |
+| Lock-out | `systemctl stop\|disable\|mask\|kill` and `service X stop` for `ssh`, `sshd`, `ssh.socket`, `networking`, `NetworkManager`, `systemd-networkd`, `network*`. **`restart`/`reload` are allowed** |
+| Firewall | `iptables`/`ip6tables` `-F/--flush/-X`, `-P` with `DROP`/`REJECT`, `iptables-restore` without `--noflush`; `nft flush ruleset`; `ufw disable\|reset\|default deny`; `firewall-cmd --panic-on` |
+| Permissions | `chmod/chown/chgrp -R` on `/` or a depth-1 path (`/etc`, `/usr`, `/var`, `/boot`, `/home`, `/root`), or a dynamic path |
+| Accounts | `userdel`, `deluser`, `groupdel`, `passwd` (any form), `usermod -L/-e`, `crontab -r` |
+| Docker/Podman | `system prune` (any flags), `volume prune`, `volume rm`, `compose down -v`, `rm -f`/`kill`/`stop`/`rmi -f` with a run-time list (`$(docker ps -aq)`). Not: `docker rm abc`, `image/container prune` |
+| kubectl | `delete` with `--all`, `-A`/`--all-namespaces`, or of `namespace/ns`, `pv`, `pvc`, `node`, `crd`; `drain`. (Protected-namespace list from config: later) |
+| Git | `push --force/-f/+ref`, `reset --hard`, `clean -f` (incl. `-fd`, `-fdx`; not with `-n`). **`--force-with-lease` is allowed** |
+| Overwrites | `truncate -s 0` on files under `/etc`, `/boot`, `/var/log`; a truncating redirect (`>`, `>|`, `&>`, `tee` without `-a`) onto `/etc`, `/boot`, `/usr`; any write to `/proc/sysrq-trigger` or a block device; `mv`/`cp` onto `/etc/passwd`, `shadow`, `sudoers`, `fstab`, `/boot/*`, and `mv` of those away |
+| Kernel | `sysctl -w kernel.*` (or `kernel.x=v`), `kill`/`kill -9` of pid `1` or `-1`, `killall5`. **`pkill`/`killall` are not covered** |
 
 ## 7. Token savings
 
@@ -440,6 +469,28 @@ A per-call `budget_tokens` parameter: the server estimates tokens (≈ bytes/3.5
 ### 7.10 Files without heredocs
 The `fs` tool (SFTP): `read` with a line range and line numbers, `stat` on multiple paths, `ls` in a compact format; in standard/full — `write` and `patch` (unified diff or `old/new` replacement as in edit tools). This replaces expensive and fragile `cat <<'EOF' > file` and `sed -i` with escaping.
 
+### 7.11 Logs: clusters instead of lines — `logs`
+Raw `journalctl`, `docker logs` and `tail` output is the worst token sink: thousands of lines that differ only in an IP, a port or a timestamp, so neither `dedupe` (adjacent identical lines only) nor head+tail truncation helps — truncation keeps ~60 arbitrary lines and silently drops the rest. The `logs` tool reads one source — `unit` (journald), `file`, `docker` (container) or `journal` (everything); exactly one — and returns **templates with counts**:
+
+```
+prod s1 logs unit ssh since 1h level>=info [out:o14]
+3412 lines → 8 templates, 40 err (12-06 14:00–14:59)
+×40 E sshd: kex_exchange_identification: read: Connection reset by peer  (14:00–14:58)
+×116 sshd: Connection closed by <*> user <*> <IP> port <NUM> [preauth]  (14:00–14:59)
+×44 sshd: Failed password for invalid user <*> from <IP> port <NUM> ssh2  (14:01–14:59)
+E sshd: fatal: Unable to load host key: /etc/ssh/ssh_host_ed25519_key
+… 4 more templates (212 lines)
+```
+
+- **Pipeline** (package `logpat`, pure, no SSH): split into records (a traceback or an indented/unstamped continuation stays attached to its first line) → detect the level (syslog `<pri>`, journal `PRIORITY`, `ERROR`/`WARN`/… tokens in Python/Go/Java/nginx/glog formats, `level`/`lvl`/`severity` in JSON logs) → strip timestamp/host/`prog[pid]:` → mask variable tokens (`<IP>` v4/v6 with port, `<NUM>`, `<HEX>`, `<UUID>`, `<TS>`, `<DUR>`, `<EMAIL>`, long quoted strings; paths and `eth0`-style names are kept) → group by masked template, then merge templates that differ in a few tokens into `<*>` → render. Redaction runs on every line **before** templates and examples are built.
+- **Render:** `×N [level] source: template (first–last)`, sorted by severity then count (or `count` / `time`). A template seen once is printed as its raw line; tracebacks show the first line and the exception line. A header gives totals (`1824 lines → 23 templates, 2 err, 5 warn`); `max_templates` (default 40) and `budget_tokens` add `… K more templates (N lines)`. Access logs template only failing requests by path (`GET /api/v1/orders 502`); 2xx/3xx collapse to `GET <path> 200`.
+- **Filters:** `since` (`10m`, `2h`, `1d`, RFC 3339, `boot`), `lines` (scan the last N, default 2000, max 20000), `level` (minimum; lines without a detectable level count as info; journald gets `-p`), `grep` (ERE, applied on the host so it cuts the SSH traffic too).
+- **`since_last`:** the server keeps a cursor per session and source (unit/file/container, `grep` and `level` are part of the identity). Journal: `--show-cursor` → `--after-cursor`. File: device:inode and the size up to the last complete line → `tail -c +offset`; a changed inode or a smaller size prints `(rotated)` and reads from the start; a half-written last line waits for the next call. Docker: the last timestamp → `--since`. The first call behaves like a normal one and sets the cursor; with nothing new the answer is `no new lines`.
+- **Raw access:** the unclustered text is stored as an output (`[out:oN]`), so `output {id, grep, lines}` retrieves details without another SSH round trip. `raw: true` returns just the shaped tail.
+- **Policy:** the read is built by the server, but its simple-command form (`tail -n N -- file`, `journalctl … -u unit`, `docker logs …`) still goes through the guard in the session's mode; a denial returns an error and runs nothing; a confirmation request counts as a denial. In `readonly` the read runs under the same bwrap wrapper as `run`. Audited as action `logs`.
+- **Overview:** the `err:` lines of `overview` use the same templates (journal sample of 200 entries, top 3 templates), and sshd pre-auth scanner noise (`kex_exchange_identification`, `Connection reset/closed by … [preauth]`, `Invalid user`, banner exchange) is folded into one `sshd preauth noise ×N` line.
+- **Measured** (`go test -v -run TestReductionVsDedupe ./internal/logpat`, tokens ≈ bytes/3.5; synthetic but realistic fixtures): on a 10 000-line mixed host log (sshd scanners, nginx access+error, journal, Python tracebacks) plain dedupe changes nothing (352k → 352k tokens, no adjacent duplicates), while `logs` returns 0.9k tokens for all 10 000 lines — 380× smaller; per source 290× (access) to 2300× (docker JSON). `run` stays small only by truncation (~1.2–2.3k tokens showing ~60 lines of thousands); `logs` is 6–35× smaller than that for single sources and covers every line.
+
 ## 8. MCP tools (v1)
 
 | Tool | Purpose |
@@ -451,6 +502,8 @@ The `fs` tool (SFTP): `read` with a line range and line numbers, `stat` on multi
 | `overview` | compact host health snapshot |
 | `session` | `open` (with `mode`, `shell`), `list`, `close`, `set` (cwd/env), `hosts` (known aliases) |
 | `policy` | `check '<cmd>'` → allow/deny + reason; `show <category>` |
+| `wait` | block until conditions hold (port, tcp, http, service, file, new log line, cmd, job, process), all or any, with a timeout; replaces sleep+check loops (§5.5) |
+| `logs` | journald unit / file / docker / whole journal → templates with counts, `level`, `grep`, `since`, `since_last` cursor; raw text kept as `out:oN` (§7.11) |
 
 Resources (MCP): `sshmcp://hosts`, `sshmcp://sessions`, `sshmcp://output/{id}` — for clients that can pull resources without a tool call.
 

@@ -1,0 +1,211 @@
+@@S host
+ax52-host13
+@@S os
+"Ubuntu 24.04.5 LTS"
+@@S kernel
+6.8.0-151-generic
+@@S uptime
+1043212.55 16632901.20
+@@S load
+0.21 0.30 0.28 2/1234 99999
+@@S cpus
+16
+@@S mem
+MemTotal:       65810392 kB
+MemFree:         2000000 kB
+MemAvailable:   59000000 kB
+Buffers:          500000 kB
+Cached:         50000000 kB
+SwapTotal:       4194300 kB
+SwapFree:        4194300 kB
+@@S disk
+Filesystem     Type     1024-blocks      Used Available Capacity Mounted on
+tmpfs          tmpfs        6580000      3000   6577000       1% /run
+/dev/md2       ext4      1900000000  19000000 1800000000       1% /
+tmpfs          tmpfs       32900000         0  32900000       0% /dev/shm
+/dev/md1       ext4          1000000    200000    800000      20% /boot
+overlay        overlay    1900000000  19000000 1800000000       1% /var/lib/docker/overlay2/abc/merged
+/dev/loop0     squashfs        65000     65000         0     100% /snap/core/1
+@@S raid
+Personalities : [raid1] [raid6] [raid5] [raid4]
+md2 : active raid5 sda3[0] sdb3[1] sdc3[2]
+      3906764800 blocks super 1.2 level 5, 512k chunk [3/3] [UUU]
+      bitmap: 0/15 pages [0KB], 65536KB chunk
+
+md1 : active raid1 sda2[0] sdb2[1]
+      1046528 blocks super 1.2 [2/2] [UU]
+
+md0 : active raid1 sda1[0] sdb1[1]
+      4189184 blocks super 1.2 [2/2] [UU]
+
+unused devices: <none>
+@@S failed
+● motd-news.service loaded failed failed Message of the Day
+@@S topcpu
+ 1234 root      12.0  0.5 node
+  900 postgres   2.4  1.2 postgres
+  800 root       1.9  0.1 dockerd
+  700 root       0.5  0.0 sshd
+    1 root       0.1  0.0 systemd
+@@S topmem
+  900 postgres   2.4 15.2 postgres
+ 1234 root      12.0  4.5 node
+  800 root       1.9  1.1 dockerd
+  700 root       0.5  0.0 sshd
+    1 root       0.1  0.0 systemd
+@@S ports
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+LISTEN 0      4096         0.0.0.0:22        0.0.0.0:*     users:(("sshd",pid=700,fd=3))
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*     users:(("nginx",pid=801,fd=6),("nginx",pid=802,fd=6))
+LISTEN 0      511          0.0.0.0:443       0.0.0.0:*     users:(("nginx",pid=801,fd=7))
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*     users:(("nginx",pid=803,fd=6))
+LISTEN 0      244        127.0.0.1:5432      0.0.0.0:*     users:(("postgres",pid=900,fd=5))
+LISTEN 0      4096   127.0.0.53%lo:53        0.0.0.0:*     users:(("systemd-resolve",pid=600,fd=14))
+LISTEN 0      4096            [::]:22           [::]:*     users:(("sshd",pid=700,fd=4))
+LISTEN 0      244            [::1]:5432         [::]:*     users:(("postgres",pid=900,fd=6))
+@@S docker
+web|running|Up 2 days (healthy)
+api|running|Up 2 days (unhealthy)
+db|running|Up 3 days
+old|exited|Exited (0) 5 days ago
+@@S reboot
+yes
+@@S updates
+2 updates can be applied immediately.
+1 of these updates is a standard security update.
+@@S ntp
+NTPSynchronized=yes
+@@S errors
+Dec  6 14:41:01 web1 kernel: Out of memory: Killed process 4242 (java) total-vm:8123456kB
+Dec  6 14:25:36 web1 sshd[44596]: error: maximum authentication attempts exceeded for invalid user admin from 130.144.124.178 port 21205 ssh2 [preauth]
+Dec  6 14:10:09 web1 sshd[17531]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:25:33 web1 sshd[11698]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:05:35 web1 sshd[32070]: fatal: Unable to negotiate with 171.33.31.188 port 47972: no matching host key type found. [preauth]
+Dec  6 14:01:21 web1 sshd[8719]: error: banner exchange: Connection from 79.92.52.149 port 39434: invalid format
+Dec  6 14:12:33 web1 sshd[17985]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:10:48 web1 sshd[10444]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:17:17 web1 sshd[35781]: error: banner exchange: Connection from 124.54.29.64 port 14537: invalid format
+Dec  6 14:18:16 web1 sshd[34276]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:23:17 web1 sshd[4301]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:32:10 web1 nginx[812]: [emerg] connect() to unix:/run/php/php0.sock failed (2: No such file or directory)
+Dec  6 14:21:33 web1 sshd[52052]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:21:56 web1 sshd[56678]: fatal: Unable to negotiate with 210.132.207.39 port 37166: no matching host key type found. [preauth]
+Dec  6 14:17:26 web1 sshd[3765]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:01:42 web1 sshd[13312]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:15:50 web1 sshd[36674]: error: maximum authentication attempts exceeded for invalid user admin from 214.67.31.233 port 50491 ssh2 [preauth]
+Dec  6 14:08:51 web1 sshd[58312]: fatal: Unable to negotiate with 205.200.203.103 port 27829: no matching host key type found. [preauth]
+Dec  6 14:13:11 web1 sshd[53990]: fatal: Unable to negotiate with 90.186.41.57 port 8694: no matching host key type found. [preauth]
+Dec  6 14:14:07 web1 sshd[14062]: error: maximum authentication attempts exceeded for invalid user admin from 46.222.170.23 port 54482 ssh2 [preauth]
+Dec  6 14:06:42 web1 sshd[8673]: error: maximum authentication attempts exceeded for invalid user admin from 16.111.147.34 port 50389 ssh2 [preauth]
+Dec  6 14:05:06 web1 sshd[6086]: error: banner exchange: Connection from 147.160.174.178 port 24949: invalid format
+Dec  6 14:17:43 web1 sshd[30633]: error: banner exchange: Connection from 8.32.226.84 port 42142: invalid format
+Dec  6 14:19:59 web1 sshd[11121]: fatal: Unable to negotiate with 165.187.73.65 port 59857: no matching host key type found. [preauth]
+Dec  6 14:24:07 web1 sshd[3421]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:01:46 web1 sshd[36896]: fatal: Unable to negotiate with 17.30.105.128 port 46590: no matching host key type found. [preauth]
+Dec  6 14:05:26 web1 sshd[33550]: error: banner exchange: Connection from 205.233.35.216 port 8133: invalid format
+Dec  6 14:12:56 web1 sshd[40658]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:15:16 web1 sshd[33844]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:02:42 web1 sshd[52106]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:25:19 web1 sshd[49554]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:18:39 web1 sshd[35289]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:20:42 web1 sshd[34790]: error: maximum authentication attempts exceeded for invalid user admin from 87.215.100.92 port 22874 ssh2 [preauth]
+Dec  6 14:03:02 web1 sshd[33447]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:02:45 web1 sshd[38645]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:21:20 web1 sshd[5213]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:20:45 web1 sshd[48326]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:13:19 web1 sshd[31807]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:24:12 web1 sshd[44143]: fatal: Unable to negotiate with 111.253.201.249 port 35206: no matching host key type found. [preauth]
+Dec  6 14:07:35 web1 sshd[16122]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:24:58 web1 sshd[1934]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:22:49 web1 sshd[30738]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:21:31 web1 sshd[18404]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:11:39 web1 sshd[24310]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:07:46 web1 sshd[44156]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:25:38 web1 sshd[31110]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:42:00 web1 postfix/smtpd[77]: warning: unknown[203.0.113.9]: SASL LOGIN authentication failed
+Dec  6 14:22:45 web1 sshd[6488]: error: banner exchange: Connection from 220.113.34.68 port 58542: invalid format
+Dec  6 14:03:46 web1 sshd[5797]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:23:08 web1 sshd[8173]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:03:26 web1 sshd[30414]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:09:48 web1 sshd[25656]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:08:01 web1 sshd[36034]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:12:17 web1 sshd[34923]: error: maximum authentication attempts exceeded for invalid user admin from 92.14.14.203 port 20311 ssh2 [preauth]
+Dec  6 14:00:15 web1 sshd[24965]: error: banner exchange: Connection from 15.109.19.23 port 30419: invalid format
+Dec  6 14:43:00 web1 cron[9]: (root) error (grandchild #123 failed with exit status 1)
+Dec  6 14:14:58 web1 sshd[7735]: error: banner exchange: Connection from 192.71.222.253 port 59130: invalid format
+Dec  6 14:23:58 web1 sshd[53669]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:07:08 web1 sshd[19208]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:11:57 web1 sshd[36492]: error: banner exchange: Connection from 85.114.99.207 port 17688: invalid format
+Dec  6 14:06:07 web1 sshd[23741]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:01:03 web1 sshd[28468]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:13:42 web1 sshd[53405]: fatal: Unable to negotiate with 22.61.198.201 port 48628: no matching host key type found. [preauth]
+Dec  6 14:35:10 web1 nginx[812]: [emerg] connect() to unix:/run/php/php1.sock failed (2: No such file or directory)
+Dec  6 14:16:02 web1 sshd[59831]: error: maximum authentication attempts exceeded for invalid user admin from 170.215.66.137 port 11950 ssh2 [preauth]
+Dec  6 14:23:24 web1 sshd[21446]: fatal: Unable to negotiate with 79.105.148.115 port 34773: no matching host key type found. [preauth]
+Dec  6 14:00:32 web1 sshd[37113]: error: maximum authentication attempts exceeded for invalid user admin from 16.63.114.162 port 43119 ssh2 [preauth]
+Dec  6 14:20:04 web1 sshd[31653]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:20:28 web1 sshd[7168]: error: maximum authentication attempts exceeded for invalid user admin from 125.83.114.42 port 48289 ssh2 [preauth]
+Dec  6 14:21:03 web1 sshd[41889]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:16:19 web1 sshd[34459]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:19:34 web1 sshd[16770]: error: maximum authentication attempts exceeded for invalid user admin from 19.108.155.201 port 10018 ssh2 [preauth]
+Dec  6 14:04:03 web1 sshd[28402]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:23:00 web1 sshd[37245]: error: maximum authentication attempts exceeded for invalid user admin from 69.66.22.135 port 48500 ssh2 [preauth]
+Dec  6 14:12:10 web1 sshd[49488]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:14:37 web1 sshd[36956]: error: banner exchange: Connection from 34.10.7.205 port 49603: invalid format
+Dec  6 14:21:28 web1 sshd[58435]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:21:42 web1 sshd[50530]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:08:26 web1 sshd[46252]: error: banner exchange: Connection from 159.27.233.231 port 59080: invalid format
+Dec  6 14:19:12 web1 sshd[9987]: error: maximum authentication attempts exceeded for invalid user admin from 32.200.226.81 port 6754 ssh2 [preauth]
+Dec  6 14:14:31 web1 sshd[26941]: error: maximum authentication attempts exceeded for invalid user admin from 103.43.81.44 port 10325 ssh2 [preauth]
+Dec  6 14:31:10 web1 nginx[812]: [emerg] connect() to unix:/run/php/php1.sock failed (2: No such file or directory)
+Dec  6 14:11:19 web1 sshd[35619]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:17:00 web1 sshd[10277]: error: maximum authentication attempts exceeded for invalid user admin from 159.61.31.84 port 46717 ssh2 [preauth]
+Dec  6 14:04:44 web1 sshd[28636]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:15:05 web1 sshd[55142]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:16:34 web1 sshd[51889]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:24:08 web1 sshd[49043]: error: banner exchange: Connection from 142.97.243.63 port 31298: invalid format
+Dec  6 14:07:22 web1 sshd[57622]: error: banner exchange: Connection from 72.212.183.175 port 59946: invalid format
+Dec  6 14:18:00 web1 sshd[40723]: error: banner exchange: Connection from 52.141.231.131 port 36949: invalid format
+Dec  6 14:20:46 web1 sshd[23149]: error: banner exchange: Connection from 118.225.9.99 port 23725: invalid format
+Dec  6 14:08:55 web1 sshd[32557]: fatal: Unable to negotiate with 103.31.97.18 port 15681: no matching host key type found. [preauth]
+Dec  6 14:00:29 web1 sshd[5578]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:11:24 web1 sshd[46224]: error: banner exchange: Connection from 7.152.46.179 port 57407: invalid format
+Dec  6 14:00:53 web1 sshd[37481]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:16:54 web1 sshd[1257]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:11:33 web1 sshd[34973]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:04:28 web1 sshd[23416]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:22:36 web1 sshd[13015]: error: maximum authentication attempts exceeded for invalid user admin from 19.137.8.163 port 7804 ssh2 [preauth]
+Dec  6 14:36:10 web1 nginx[812]: [emerg] connect() to unix:/run/php/php0.sock failed (2: No such file or directory)
+Dec  6 14:02:19 web1 sshd[39375]: error: maximum authentication attempts exceeded for invalid user admin from 93.153.127.204 port 13781 ssh2 [preauth]
+Dec  6 14:24:30 web1 sshd[23459]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:22:13 web1 sshd[38394]: error: maximum authentication attempts exceeded for invalid user admin from 180.167.45.72 port 5770 ssh2 [preauth]
+Dec  6 14:23:46 web1 sshd[12658]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:30:10 web1 nginx[812]: [emerg] connect() to unix:/run/php/php0.sock failed (2: No such file or directory)
+Dec  6 14:06:22 web1 sshd[24295]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:18:57 web1 sshd[59507]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:14:32 web1 sshd[10905]: error: banner exchange: Connection from 120.74.242.169 port 24964: invalid format
+Dec  6 14:08:21 web1 sshd[38115]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:13:30 web1 sshd[14393]: error: maximum authentication attempts exceeded for invalid user admin from 160.0.245.233 port 44793 ssh2 [preauth]
+Dec  6 14:02:04 web1 sshd[29022]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:11:12 web1 sshd[23454]: fatal: Unable to negotiate with 68.245.82.133 port 3513: no matching host key type found. [preauth]
+Dec  6 14:34:10 web1 nginx[812]: [emerg] connect() to unix:/run/php/php0.sock failed (2: No such file or directory)
+Dec  6 14:41:00 web1 systemd[1]: backup.service: Failed with result 'exit-code'.
+Dec  6 14:05:45 web1 sshd[43410]: error: banner exchange: Connection from 175.228.145.184 port 27283: invalid format
+Dec  6 14:10:29 web1 sshd[24865]: error: maximum authentication attempts exceeded for invalid user admin from 32.59.249.251 port 32539 ssh2 [preauth]
+Dec  6 14:06:50 web1 sshd[27076]: error: maximum authentication attempts exceeded for invalid user admin from 128.41.85.115 port 28322 ssh2 [preauth]
+Dec  6 14:09:10 web1 sshd[11636]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:24:22 web1 sshd[46071]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:00:51 web1 sshd[5054]: error: banner exchange: Connection from 150.203.25.250 port 16488: invalid format
+Dec  6 14:07:38 web1 sshd[12548]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:09:25 web1 sshd[1015]: error: banner exchange: Connection from 39.51.186.158 port 3671: invalid format
+Dec  6 14:15:41 web1 sshd[39432]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:09:28 web1 sshd[58300]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:33:10 web1 nginx[812]: [emerg] connect() to unix:/run/php/php1.sock failed (2: No such file or directory)
+Dec  6 14:10:45 web1 sshd[32708]: error: kex_exchange_identification: Connection closed by remote host
+Dec  6 14:07:47 web1 sshd[32782]: error: banner exchange: Connection from 47.134.144.2 port 11547: invalid format
+Dec  6 14:00:11 web1 sshd[10886]: error: maximum authentication attempts exceeded for invalid user admin from 167.24.37.211 port 37119 ssh2 [preauth]
+Dec  6 14:24:53 web1 sshd[48765]: fatal: Unable to negotiate with 36.207.177.252 port 5564: no matching host key type found. [preauth]
+Dec  6 14:15:06 web1 sshd[17504]: error: kex_exchange_identification: read: Connection reset by peer
+Dec  6 14:09:21 web1 sshd[40369]: error: kex_exchange_identification: read: Connection reset by peer
+@@S bwrap
+yes

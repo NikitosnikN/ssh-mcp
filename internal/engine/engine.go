@@ -36,6 +36,7 @@ type Engine struct {
 	tokens     map[string]pendingToken
 	probes     map[string]*probeEntry
 	factsCache map[string]factsEntry
+	logs       logStore // since_last cursors of the logs tool
 
 	closeOnce sync.Once
 	closeErr  error
@@ -121,6 +122,7 @@ func (e *Engine) forget(s *session.Session) {
 	e.mu.Lock()
 	delete(e.owners, s.ID)
 	e.mu.Unlock()
+	e.logs.drop(s.ID)
 }
 
 // Close stops the reaper, closes sessions (cancelling jobs) and releases the
