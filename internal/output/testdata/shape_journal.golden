@@ -1,0 +1,4 @@
+Dec 06 10:00:01 host sshd[812]: Invalid user admin from 10.0.0.5 port 4444 (×3)
+Dec 06 10:00:02 host kernel: eth0: link up (×40)
+Dec 06 10:00:05 host systemd[1]: Started Daily apt download activities.
+Dec 06 10:00:06 host app[1]: connection refused to db:5432 (×2)

@@ -1,0 +1,13 @@
+Using default tag: latest
+latest: Pulling from library/nginx
+a2318d6c47ec: Pulling fs layer
+e1caac4eb9d2: Pulling fs layer
+88f6c4be7f0f: Pulling fs layer
+a2318d6c47ec: Downloading [==>                  ]  30MB/300MBa2318d6c47ec: Downloading [===========>         ]  165MB/300MBa2318d6c47ec: Downloading [====================>]  300MB/300MB
+a2318d6c47ec: Pull complete
+e1caac4eb9d2: Downloading [==>                  ]  30MB/300MBe1caac4eb9d2: Downloading [===========>         ]  165MB/300MBe1caac4eb9d2: Downloading [====================>]  300MB/300MB
+e1caac4eb9d2: Pull complete
+88f6c4be7f0f: Downloading [==>                  ]  30MB/300MB88f6c4be7f0f: Downloading [===========>         ]  165MB/300MB88f6c4be7f0f: Downloading [====================>]  300MB/300MB
+88f6c4be7f0f: Pull complete
+Digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+Status: Downloaded newer image for nginx:latest

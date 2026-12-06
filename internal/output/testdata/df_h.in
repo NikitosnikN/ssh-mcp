@@ -1,0 +1,8 @@
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs           6.3G  2.1M  6.3G   1% /run
+/dev/md2        1.8T   12G  1.7T   1% /
+tmpfs            32G     0   32G   0% /dev/shm
+tmpfs           5.0M     0  5.0M   0% /run/lock
+efivarfs        256K  120K  132K  48% /sys/firmware/efi/efivars
+/dev/md1        494M  100M  369M  22% /boot
+overlay         1.8T   12G  1.7T   1% /var/lib/docker/overlay2/abc/merged

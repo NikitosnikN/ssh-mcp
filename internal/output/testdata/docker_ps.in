@@ -1,0 +1,4 @@
+CONTAINER ID   IMAGE                  COMMAND                  CREATED        STATUS                  PORTS                    NAMES
+3f1a2b3c4d5e   nginx:1.25             "/docker-entrypoint.…"   2 days ago     Up 2 days               0.0.0.0:80->80/tcp       web
+9a8b7c6d5e4f   postgres:16            "docker-entrypoint.s…"   3 weeks ago    Up 3 weeks (healthy)    5432/tcp                 db
+1122334455aa   redis:7-alpine         "docker-entrypoint.s…"   3 weeks ago    Restarting (1) 5 sec    6379/tcp                 cache

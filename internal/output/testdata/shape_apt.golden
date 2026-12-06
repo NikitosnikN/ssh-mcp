@@ -1,0 +1,8 @@
+Reading package lists... Done
+Building dependency tree... Done
+The following packages will be upgraded:
+  libssl3 openssl
+Get:1 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 openssl amd64 3.0.13 [1,000 kB]
+Progress: [100%] [####################]
+Setting up openssl (3.0.13-0ubuntu3.4) ...
+Processing triggers for man-db (2.12.0-4build2) ...

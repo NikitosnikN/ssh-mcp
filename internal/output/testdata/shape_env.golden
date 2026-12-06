@@ -1,0 +1,8 @@
+HOME=/root
+PATH=/usr/local/bin:/usr/bin
+GITHUB_TOKEN=«redacted»
+AWS_SECRET_ACCESS_KEY=«redacted»
+AWS_ACCESS_KEY_ID=«redacted»
+DB_PASSWORD=«redacted»
+SLACK=«redacted»
+LANG=en_US.UTF-8
