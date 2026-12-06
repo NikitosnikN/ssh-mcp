@@ -91,6 +91,7 @@ type Jobs struct {
 	next     int
 	jobs     map[string]*Job
 	rtReady  map[string]bool // session id -> remote dir created
+	swept    map[string]bool // session id -> stale host dirs already swept
 }
 
 // NewJobs creates a job manager.

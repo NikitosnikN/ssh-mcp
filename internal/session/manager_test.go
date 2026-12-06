@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"os"
+	"regexp"
 	"sync"
 	"testing"
 	"time"
@@ -59,11 +60,11 @@ func newMgr(t *testing.T, hosts map[string]config.Host) (*Manager, *fakeClock, *
 func TestOpenGetListDefault(t *testing.T) {
 	m, _, _ := newMgr(t, map[string]config.Host{"a": {}, "b": {Mode: "readonly"}})
 	s1, err := m.Open("a", Opts{Cwd: "/srv", Env: map[string]string{"X": "1"}})
-	if err != nil || s1.ID != "s1" || s1.Cwd() != "/srv" || s1.Env()["X"] != "1" || s1.Mode() != core.ModeStandard {
+	if err != nil || !reSessionID.MatchString(s1.ID) || s1.Cwd() != "/srv" || s1.Env()["X"] != "1" || s1.Mode() != core.ModeStandard {
 		t.Fatalf("open: %+v %v", s1, err)
 	}
 	d1, err := m.Default("a")
-	if err != nil || !d1.Default || d1.ID != "s2" {
+	if err != nil || !d1.Default || d1.ID == s1.ID || !reSessionID.MatchString(d1.ID) {
 		t.Fatalf("default: %+v %v", d1, err)
 	}
 	if d2, _ := m.Default("a"); d2 != d1 {
@@ -73,10 +74,10 @@ func TestOpenGetListDefault(t *testing.T) {
 	if b.Mode() != core.ModeReadonly {
 		t.Errorf("host mode ignored: %s", b.Mode())
 	}
-	if got, _ := m.Get("s1"); got != s1 {
+	if got, _ := m.Get(s1.ID); got != s1 {
 		t.Error("Get")
 	}
-	if l := m.List(); len(l) != 3 || l[0].ID != "s1" || l[2].ID != "s3" {
+	if l := m.List(); len(l) != 3 || l[0].ID != s1.ID || l[1].ID != d1.ID || l[2].ID != b.ID {
 		t.Errorf("list: %+v", l)
 	}
 	if _, err := m.Open("nope", Opts{}); err == nil {
@@ -87,6 +88,26 @@ func TestOpenGetListDefault(t *testing.T) {
 	}
 	if _, err := m.Open("a", Opts{Env: map[string]string{"A B": "x"}}); err == nil {
 		t.Error("bad env key must fail")
+	}
+}
+
+var reSessionID = regexp.MustCompile(`^s[a-z2-7]{6}$`)
+
+func TestSessionIDsAreRandomAndUnique(t *testing.T) {
+	m, _, _ := newMgr(t, map[string]config.Host{"a": {}})
+	seen := map[string]bool{}
+	for i := 0; i < 200; i++ {
+		s, err := m.Open("a", Opts{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reSessionID.MatchString(s.ID) || seen[s.ID] {
+			t.Fatalf("bad or duplicate id %q", s.ID)
+		}
+		seen[s.ID] = true
+	}
+	if l := m.List(); len(l) != 200 {
+		t.Errorf("list: %d", len(l))
 	}
 }
 
@@ -180,7 +201,7 @@ func TestReapAndClose(t *testing.T) {
 	if got := m.Reap(); len(got) != 2 {
 		t.Errorf("after End both are stale: %v", got)
 	}
-	if err := m.Close("s1"); err == nil {
+	if err := m.Close(idle.ID); err == nil {
 		t.Error("double close must fail")
 	}
 	_ = st

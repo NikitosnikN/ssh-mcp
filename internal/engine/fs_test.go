@@ -79,8 +79,8 @@ func TestFSRelativeToSessionCwdAndTilde(t *testing.T) {
 
 func TestFSReadonlyForbidsWrites(t *testing.T) {
 	e := newEnv(t, nil, sshtest.WithSFTP())
-	e.eng.mgr.Default("test") // create s1
-	if _, err := e.eng.Session(ctxT(t), core.Caller{}, core.SessionRequest{Action: "set", Session: "s1", Mode: core.ModeReadonly}); err != nil {
+	def, _ := e.eng.mgr.Default("test")
+	if _, err := e.eng.Session(ctxT(t), core.Caller{}, core.SessionRequest{Action: "set", Session: def.ID, Mode: core.ModeReadonly}); err != nil {
 		t.Fatal(err)
 	}
 	root := e.srv.Root()

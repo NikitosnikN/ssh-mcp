@@ -1,7 +1,10 @@
 package output
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,12 +14,22 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/NikitosnikN/ssh-mcp/internal/core"
 )
 
 const dirPrefix = "ssh-mcp-"
+
+const (
+	// ownerFile holds "pid nonce" of the process that created the session
+	// directory; CleanStale uses it to tell live directories from leftovers.
+	ownerFile = ".owner"
+	// staleAge is how old a directory without an owner file must be to be
+	// considered abandoned.
+	staleAge = 24 * time.Hour
+)
 
 // Default limits used when NewStore gets zero values.
 const (
@@ -33,6 +46,8 @@ var reSID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 // Output ids are global ("o1", "o2", ...). When the total size of all stored
 // outputs exceeds the global limit the oldest outputs are evicted.
 type Store struct {
+	pid       int    // owner recorded in each session dir
+	nonce     string // distinguishes this Store from other Stores of the process
 	base      string
 	maxSize   int64
 	inlineMax int64
@@ -64,6 +79,8 @@ func NewStore(baseDir string, maxSize, inlineMax int64) (*Store, error) {
 		return nil, fmt.Errorf("output store: %w", err)
 	}
 	return &Store{
+		pid:       os.Getpid(),
+		nonce:     newNonce(),
 		base:      baseDir,
 		maxSize:   maxSize,
 		inlineMax: inlineMax,
@@ -73,13 +90,22 @@ func NewStore(baseDir string, maxSize, inlineMax int64) (*Store, error) {
 	}, nil
 }
 
-// CleanStale removes <base>/ssh-mcp-* directories whose session id is not in
-// live. Intended for server start-up.
+// CleanStale removes <base>/ssh-mcp-* directories that are not live and are
+// stale: the owning process (see ownerFile) is gone, or, when the directory
+// has no readable owner file, its mtime is older than staleAge. Directories
+// of sessions in live or open in this store, and directories owned by any
+// running process (including other ssh-mcp servers on the same base), are
+// never touched. Intended for server start-up.
 func (s *Store) CleanStale(live []string) error {
 	keep := map[string]bool{}
 	for _, sid := range live {
 		keep[dirPrefix+sid] = true
 	}
+	s.mu.Lock()
+	for sid := range s.sessions {
+		keep[dirPrefix+sid] = true
+	}
+	s.mu.Unlock()
 	ents, err := os.ReadDir(s.base)
 	if err != nil {
 		return err
@@ -89,11 +115,60 @@ func (s *Store) CleanStale(live []string) error {
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), dirPrefix) || keep[e.Name()] {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(s.base, e.Name())); err != nil && first == nil {
+		dir := filepath.Join(s.base, e.Name())
+		if !s.dirStale(dir, e) {
+			continue
+		}
+		if err := os.RemoveAll(dir); err != nil && first == nil {
 			first = err
 		}
 	}
 	return first
+}
+
+// dirStale reports whether the session directory belongs to nobody alive.
+func (s *Store) dirStale(dir string, e os.DirEntry) bool {
+	if pid, _, ok := readOwner(dir); ok {
+		return !pidAlive(pid)
+	}
+	info, err := e.Info()
+	return err == nil && time.Since(info.ModTime()) > staleAge
+}
+
+// writeOwner records the owning process in <dir>/.owner as "pid nonce".
+func (s *Store) writeOwner(dir string) error {
+	return writeFileAtomic(filepath.Join(dir, ownerFile), []byte(fmt.Sprintf("%d %s\n", s.pid, s.nonce)))
+}
+
+func readOwner(dir string) (pid int, nonce string, ok bool) {
+	b, err := os.ReadFile(filepath.Join(dir, ownerFile))
+	if err != nil {
+		return 0, "", false
+	}
+	f := strings.Fields(string(b))
+	if len(f) != 2 {
+		return 0, "", false
+	}
+	pid, err = strconv.Atoi(f[0])
+	if err != nil || pid <= 0 {
+		return 0, "", false
+	}
+	return pid, f[1], true
+}
+
+// pidAlive reports whether a process with that pid exists. EPERM means it
+// exists under another user.
+func pidAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || !errors.Is(err, syscall.ESRCH)
+}
+
+func newNonce() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return hex.EncodeToString(b[:])
 }
 
 // Session returns the store of session sid, creating its directory (0700)
@@ -113,6 +188,9 @@ func (s *Store) Session(sid string) (*SessionStore, error) {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return nil, fmt.Errorf("output store: %w", err)
 		}
+	}
+	if err := s.writeOwner(dir); err != nil {
+		return nil, fmt.Errorf("output store: %w", err)
 	}
 	ss := &SessionStore{store: s, sid: sid, dir: dir}
 	s.sessions[sid] = ss

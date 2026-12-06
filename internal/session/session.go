@@ -20,6 +20,7 @@ type Session struct {
 	Created time.Time
 	Default bool
 
+	seq   int // creation order
 	store *output.SessionStore
 	clock func() time.Time
 

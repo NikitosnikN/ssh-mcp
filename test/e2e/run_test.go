@@ -5,6 +5,7 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -95,15 +96,21 @@ func TestTimeoutReported(t *testing.T) {
 	mustContain(t, r.stdout, "timeout")
 }
 
-// The kill is verified as an unprivileged user: sshd ignores SSH signal
-// requests of root logins ("session signalling requires privilege
-// separation"), so a timed-out command of a root session keeps running.
+// A timed-out command must be gone on the host for both logins. sshd ignores
+// SSH signal requests of root ("session signalling requires privilege
+// separation"), so the root case only passes thanks to the second-channel
+// kill that ssh-mcp issues using the pid marker of the command wrapper.
 func TestTimeoutKillsRemoteProcess(t *testing.T) {
-	r := cli(t, 1, "run", userAlias, "sleep 311", "--timeout", "2s")
-	mustContain(t, r.stdout, "timeout")
-	out := runCLI(nil, "run", userAlias, "pgrep -f '[s]leep 311' || echo gone", "--raw")
-	if !strings.Contains(out.stdout, "gone") {
-		t.Errorf("remote process survived the timeout:\n%s", out.stdout)
+	for i, alias := range []string{userAlias, hostAlias} {
+		// Distinct patterns keep the cases independent of each other.
+		pat := "31" + strconv.Itoa(i+1)
+		// The sleep is a child of an inner sh, not the wrapper shell itself.
+		r := cli(t, 1, "run", alias, "sh -c 'sleep "+pat+"; echo done'", "--timeout", "2s")
+		mustContain(t, r.stdout, "timeout")
+		out := runCLI(nil, "run", alias, "pgrep -f '[s]leep "+pat+"' || echo gone", "--raw")
+		if !strings.Contains(out.stdout, "gone") {
+			t.Errorf("%s: remote process survived the timeout:\n%s", alias, out.stdout)
+		}
 	}
 }
 

@@ -27,7 +27,8 @@ func TestQuote(t *testing.T) {
 
 func TestWrapShape(t *testing.T) {
 	got := Wrap("/srv/app", map[string]string{"B": "2", "A": "it's"}, "echo hi")
-	want := "cd -- '/srv/app' || exit 201\n" +
+	want := "printf '\\036SSHMCP-PID %s\\036' \"$$\" >&2\n" +
+		"cd -- '/srv/app' || exit 201\n" +
 		"export A='it'\\''s'\nexport B='2'\n" +
 		"echo hi\n__rc=$?; printf '\\036SSHMCP %s\\036' \"$PWD\" >&2; exit $__rc"
 	if got != want {
@@ -36,7 +37,7 @@ func TestWrapShape(t *testing.T) {
 	if g := Wrap("", nil, "true"); strings.Contains(g, "cd --") {
 		t.Errorf("empty cwd must not emit cd: %q", g)
 	}
-	if g := Wrap("~/x y", nil, "true"); !strings.HasPrefix(g, `cd -- "$HOME"/'x y'`) {
+	if g := Wrap("~/x y", nil, "true"); !strings.Contains(g, "\n"+`cd -- "$HOME"/'x y'`) {
 		t.Errorf("tilde handling: %q", g)
 	}
 }
@@ -79,6 +80,9 @@ func TestWrapBash(t *testing.T) {
 		if cwd, ok := f.Cwd(); !ok || cwd != dir {
 			t.Errorf("%q: trailer cwd %q ok=%v", n, cwd, ok)
 		}
+		if pid, ok := f.Pid(); !ok || pid != cmd.Process.Pid {
+			t.Errorf("%q: pid marker %d ok=%v, want %d", n, pid, ok, cmd.Process.Pid)
+		}
 		if sink.Len() != 0 {
 			t.Errorf("%q: leaked %q", n, sink.String())
 		}
@@ -95,7 +99,7 @@ func TestWrapCwdMissing(t *testing.T) {
 	if !ok || ee.ExitCode() != ExitCwdGone {
 		t.Fatalf("want exit 201, got %v", err)
 	}
-	if out.Len() != 0 || strings.Contains(errb.String(), "SSHMCP") {
+	if out.Len() != 0 || strings.Contains(errb.String(), "SSHMCP ") {
 		t.Errorf("unexpected output %q / %q", out.String(), errb.String())
 	}
 }

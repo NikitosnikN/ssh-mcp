@@ -107,7 +107,7 @@ func TestHeader(t *testing.T) {
 	if res.Header.Host != "test" || res.Header.Session != e.sess.ID || res.Header.TokEstimate == 0 {
 		t.Errorf("%+v", res.Header)
 	}
-	contains(t, res.Text, "test s1 cwd=")
+	contains(t, res.Text, "test "+e.sess.ID+" cwd=")
 }
 
 func TestConnectionError(t *testing.T) {

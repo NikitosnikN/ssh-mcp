@@ -95,7 +95,7 @@ func TestOverviewReturnsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, resp.Text, "test s1")
+	contains(t, resp.Text, "test s")
 	if len(strings.Split(resp.Text, "\n")) < 2 {
 		t.Errorf("overview too short: %q", resp.Text)
 	}
@@ -116,28 +116,29 @@ func TestSessionOpenListCloseSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, resp.Text, "opened s1 test readonly", "cwd=/tmp")
+	sid := e.eng.mgr.List()[0].ID
+	contains(t, resp.Text, "opened "+sid+" test readonly", "cwd=/tmp")
 
 	list, _ := e.eng.Session(ctx, c, core.SessionRequest{Action: "list"})
-	contains(t, list.Text, "s1 test readonly")
+	contains(t, list.Text, sid+" test readonly")
 
-	set, err := e.eng.Session(ctx, c, core.SessionRequest{Action: "set", Session: "s1", Mode: core.ModeStandard, Cwd: "/var"})
+	set, err := e.eng.Session(ctx, c, core.SessionRequest{Action: "set", Session: sid, Mode: core.ModeStandard, Cwd: "/var"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, set.Text, "s1 test standard", "cwd=/var")
-	if _, err = e.eng.Session(ctx, c, core.SessionRequest{Action: "set", Session: "s1"}); err == nil {
+	contains(t, set.Text, sid+" test standard", "cwd=/var")
+	if _, err = e.eng.Session(ctx, c, core.SessionRequest{Action: "set", Session: sid}); err == nil {
 		t.Error("empty set must fail")
 	}
 
-	if _, err = e.eng.Session(ctx, c, core.SessionRequest{Action: "close", Session: "s1"}); err != nil {
+	if _, err = e.eng.Session(ctx, c, core.SessionRequest{Action: "close", Session: sid}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = e.eng.Session(ctx, c, core.SessionRequest{Action: "list"})
 	if list.Text != "no sessions" {
 		t.Errorf("list after close: %q", list.Text)
 	}
-	_, err = e.eng.Session(ctx, c, core.SessionRequest{Action: "close", Session: "s1"})
+	_, err = e.eng.Session(ctx, c, core.SessionRequest{Action: "close", Session: sid})
 	wantErrCode(t, err, core.ErrNotFound)
 	_, err = e.eng.Session(ctx, c, core.SessionRequest{Action: "fly"})
 	wantErrCode(t, err, core.ErrBadRequest)
@@ -160,16 +161,17 @@ func TestSessionNamespaceIsolation(t *testing.T) {
 	if _, err := e.eng.Session(ctx, a, core.SessionRequest{Action: "open", Host: "test"}); err != nil {
 		t.Fatal(err)
 	}
+	aSid := e.eng.mgr.List()[0].ID
 	list, _ := e.eng.Session(ctx, b, core.SessionRequest{Action: "list"})
 	if list.Text != "no sessions" {
 		t.Errorf("b sees a's sessions: %q", list.Text)
 	}
-	_, err := e.eng.Run(ctx, b, core.RunRequest{Session: "s1", Cmds: cmds("id")})
+	_, err := e.eng.Run(ctx, b, core.RunRequest{Session: aSid, Cmds: cmds("id")})
 	wantErrCode(t, err, core.ErrNotFound)
 	// Each namespace gets its own implicit session.
 	ra := e.runAs(a, core.RunRequest{Host: "test", Cmds: cmds("echo x")})
 	rb := e.runAs(b, core.RunRequest{Host: "test", Cmds: cmds("echo x")})
-	if strings.Contains(ra.Text, "test s1 ") && strings.Contains(rb.Text, "test s1 ") {
+	if strings.Contains(ra.Text, "test "+aSid+" ") && strings.Contains(rb.Text, "test "+aSid+" ") {
 		t.Errorf("namespaces share a session:\n%s\n%s", ra.Text, rb.Text)
 	}
 }

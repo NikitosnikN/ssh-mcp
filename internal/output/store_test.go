@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -307,25 +308,118 @@ func TestStoreHugeOutputRespectsLimit(t *testing.T) {
 	}
 }
 
-func TestStoreCleanStale(t *testing.T) {
-	s, base := newTestStore(t, 0, 0)
-	for _, sid := range []string{"s1", "s2", "s3"} {
-		mustSession(t, s, sid)
-	}
-	other := filepath.Join(base, "unrelated")
-	os.MkdirAll(other, 0o700)
-	// leftover dir from a previous server run, not known to s
-	os.MkdirAll(filepath.Join(base, "ssh-mcp-old", "out"), 0o700)
-	if err := s.CleanStale([]string{"s2"}); err != nil {
+// deadPID returns the pid of a process that has exited.
+func deadPID(t *testing.T) int {
+	t.Helper()
+	c := osexec.Command("true")
+	if err := c.Run(); err != nil {
 		t.Fatal(err)
 	}
+	return c.Process.Pid
+}
+
+func mkOwned(t *testing.T, base, name string, pid int) string {
+	t.Helper()
+	dir := filepath.Join(base, name)
+	if err := os.MkdirAll(filepath.Join(dir, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ownerFile), []byte(fmt.Sprintf("%d abc\n", pid)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func remaining(t *testing.T, base string) string {
+	t.Helper()
 	ents, _ := os.ReadDir(base)
 	var names []string
 	for _, e := range ents {
 		names = append(names, e.Name())
 	}
-	if strings.Join(names, ",") != "ssh-mcp-s2,unrelated" {
-		t.Errorf("remaining: %v", names)
+	return strings.Join(names, ",")
+}
+
+func TestStoreCleanStale(t *testing.T) {
+	s, base := newTestStore(t, 0, 0)
+	mustSession(t, s, "s1") // open in this store
+	mustSession(t, s, "s2")
+	os.MkdirAll(filepath.Join(base, "unrelated"), 0o700)
+	mkOwned(t, base, "ssh-mcp-dead", deadPID(t))
+	mkOwned(t, base, "ssh-mcp-alive", os.Getppid()) // another running process
+	// no owner file: kept while fresh, removed when older than 24h
+	os.MkdirAll(filepath.Join(base, "ssh-mcp-fresh"), 0o700)
+	old := filepath.Join(base, "ssh-mcp-old")
+	os.MkdirAll(old, 0o700)
+	past := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CleanStale(nil); err != nil {
+		t.Fatal(err)
+	}
+	want := "ssh-mcp-alive,ssh-mcp-fresh,ssh-mcp-s1,ssh-mcp-s2,unrelated"
+	if got := remaining(t, base); got != want {
+		t.Errorf("remaining: %s, want %s", got, want)
+	}
+}
+
+func TestStoreCleanStaleKeepsLiveList(t *testing.T) {
+	_, base := newTestStore(t, 0, 0)
+	mkOwned(t, base, "ssh-mcp-dead", deadPID(t))
+	mkOwned(t, base, "ssh-mcp-sx", deadPID(t))
+	s2, _ := NewStore(base, 0, 0)
+	if err := s2.CleanStale([]string{"sx"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := remaining(t, base); got != "ssh-mcp-sx" {
+		t.Errorf("remaining: %s", got)
+	}
+}
+
+func TestStoresInSameBaseDoNotDeleteEachOther(t *testing.T) {
+	base := t.TempDir()
+	a, _ := NewStore(base, 0, 0)
+	b, _ := NewStore(base, 0, 0)
+	ssA := mustSession(t, a, "sa1111")
+	o := writeOut(t, ssA, "c", "data", "", 0)
+	mustSession(t, b, "sb2222")
+	if err := b.CleanStale(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CleanStale(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := remaining(t, base); got != "ssh-mcp-sa1111,ssh-mcp-sb2222" {
+		t.Errorf("remaining: %s", got)
+	}
+	if got, err := a.Get(o.ID); err != nil {
+		t.Errorf("output of a lost: %v %v", got, err)
+	} else if b, _ := got.Stdout(); string(b) != "data" {
+		t.Errorf("data: %q", b)
+	}
+	// Once the owner is gone the directory is fair game.
+	if err := os.WriteFile(filepath.Join(base, "ssh-mcp-sa1111", ownerFile),
+		[]byte(fmt.Sprintf("%d x\n", deadPID(t))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.CleanStale(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := remaining(t, base); got != "ssh-mcp-sb2222" {
+		t.Errorf("remaining: %s", got)
+	}
+}
+
+func TestSessionDirOwnerFile(t *testing.T) {
+	s, base := newTestStore(t, 0, 0)
+	mustSession(t, s, "s1")
+	pid, nonce, ok := readOwner(filepath.Join(base, "ssh-mcp-s1"))
+	if !ok || pid != os.Getpid() || nonce != s.nonce || nonce == "" {
+		t.Errorf("owner: %d %q %v", pid, nonce, ok)
+	}
+	if _, _, ok := readOwner(base); ok {
+		t.Error("missing owner file must not parse")
 	}
 }
 

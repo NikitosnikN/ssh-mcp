@@ -15,7 +15,7 @@ import (
 func TestRunSingleAndBatch(t *testing.T) {
 	e := newEnv(t, nil)
 	resp := e.run(core.RunRequest{Cmds: cmds("echo hello")}) // single host: no host needed
-	contains(t, resp.Text, "test s1", "[1 echo hello] ok", "hello")
+	contains(t, resp.Text, "test s", "[1 echo hello] ok", "hello")
 	if resp.Failed || resp.IsError {
 		t.Errorf("flags: %+v", resp)
 	}

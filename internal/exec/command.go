@@ -70,13 +70,15 @@ func (ec *execCtx) runOne(i int, c core.Cmd, cwd string) *cmdState {
 		defer cancel()
 	}
 	start := time.Now()
+	settle := ec.r.guardKill(ctx, ec.sess.Target, filter)
 	res, err := ec.r.Pool.Exec(ctx, ec.sess.Target, sshpool.ExecRequest{
 		Cmd:    ec.script(cwd, c.Cmd),
 		Stdout: w.Stdout(),
 		Stderr: filter,
 	})
+	cs.dur = time.Since(start) // excludes the remote kill below
+	settle(err)
 	_ = filter.Close()
-	cs.dur = time.Since(start)
 	cs.reconnected = res.Reconnected
 	cs.newCwd, cs.cwdSeen = filter.Cwd()
 

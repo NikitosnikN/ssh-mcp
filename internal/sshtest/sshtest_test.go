@@ -520,3 +520,41 @@ func processAlive(pid string) bool {
 	}
 	return syscall.Kill(n, 0) == nil
 }
+
+func TestIgnoreSignalsAndCloseLeaveProcessRunning(t *testing.T) {
+	s := New(t, WithIgnoreSignals())
+	c := dial(t, s)
+	sess, _ := c.NewSession()
+	pidFile := filepath.Join(s.Root(), "pid4")
+	if err := sess.Start("echo $$ > pid4; exec sleep 30"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "pid file", func() bool { b, _ := os.ReadFile(pidFile); return len(b) > 1 })
+	pid := strings.TrimSpace(string(mustRead(t, pidFile)))
+	p, _ := strconv.Atoi(pid)
+	t.Cleanup(func() { _ = syscall.Kill(-p, syscall.SIGKILL) })
+
+	if err := sess.Signal(ssh.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	_ = sess.Close()
+	waitFor(t, "channel gone", func() bool { return s.RunningExecs() == 0 })
+	time.Sleep(200 * time.Millisecond)
+	if !processAlive(pid) {
+		t.Fatal("process was killed although signals must be ignored")
+	}
+	// Still killable through another channel, like on a real host.
+	if _, _, code := run(t, c, "kill -TERM -- -"+pid, ""); code != 0 {
+		t.Fatalf("kill via second channel: %d", code)
+	}
+	waitFor(t, "process killed", func() bool { return !processAlive(pid) })
+}
+
+func mustRead(t *testing.T, p string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}

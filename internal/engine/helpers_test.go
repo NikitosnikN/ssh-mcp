@@ -81,6 +81,9 @@ func newEnv(t *testing.T, tweak func(*config.Config), srvOpts ...sshtest.Option)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = eng.Close() })
+	// The emulator runs real bash on this machine: keep remote job dirs
+	// private to the test instead of the shared /tmp.
+	eng.runner.Jobs().RemoteBase = t.TempDir()
 	return &env{t: t, srv: srv, eng: eng, guard: g, cfg: cfg}
 }
 

@@ -56,12 +56,18 @@ func Prefix(cwd string, env map[string]string) string {
 const (
 	trailerPrefix = "\x1eSSHMCP "
 	trailerEnd    = '\x1e'
+	// pidPrefix frames the pid marker the wrapper writes to stderr first.
+	pidPrefix = "\x1eSSHMCP-PID "
 )
 
+// pidMarker announces the shell's pid so the command can be killed through a
+// second channel when sshd ignores signal requests (it does for root).
+const pidMarker = "printf '\\036SSHMCP-PID %s\\036' \"$$\" >&2\n"
+
 // Wrap builds the script that is sent to the host for one command: it
-// enters cwd, exports env, runs cmd and reports the final directory in a
+// announces its pid, enters cwd, exports env, runs cmd and reports the final directory in a
 // stderr trailer (see TrailerFilter) while preserving the exit status.
 func Wrap(cwd string, env map[string]string, cmd string) string {
-	return Prefix(cwd, env) + cmd +
+	return pidMarker + Prefix(cwd, env) + cmd +
 		"\n__rc=$?; printf '\\036SSHMCP %s\\036' \"$PWD\" >&2; exit $__rc"
 }

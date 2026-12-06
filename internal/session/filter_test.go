@@ -74,3 +74,39 @@ func TestTrailerFilterAllSplits(t *testing.T) {
 		}
 	}
 }
+
+func TestTrailerFilterPid(t *testing.T) {
+	const pm = "\x1eSSHMCP-PID 4242\x1e"
+	const tr = "\x1eSSHMCP /var/log\x1e"
+	msg := pm + "warn\n" + tr
+	for i := 0; i <= len(msg); i++ {
+		var sink bytes.Buffer
+		f := NewTrailerFilter(&sink)
+		_, _ = f.Write([]byte(msg[:i]))
+		_, _ = f.Write([]byte(msg[i:]))
+		_ = f.Close()
+		pid, ok := f.Pid()
+		cwd, seen := f.Cwd()
+		if sink.String() != "warn\n" || pid != 4242 || !ok || cwd != "/var/log" || !seen {
+			t.Fatalf("split %d: out=%q pid=%d/%v cwd=%q/%v", i, sink.String(), pid, ok, cwd, seen)
+		}
+	}
+	for name, in := range map[string]string{
+		"non-numeric": "\x1eSSHMCP-PID abc\x1e",
+		"pid 1":       "\x1eSSHMCP-PID 1\x1e",
+	} {
+		var sink bytes.Buffer
+		f := NewTrailerFilter(&sink)
+		_, _ = f.Write([]byte(in))
+		if _, ok := f.Pid(); ok || sink.Len() != 0 {
+			t.Errorf("%s: pid accepted or leaked %q", name, sink.String())
+		}
+	}
+	var sink bytes.Buffer
+	f := NewTrailerFilter(&sink)
+	_, _ = f.Write([]byte("a\x1eSSHMCP-P"))
+	_ = f.Close()
+	if sink.String() != "a" {
+		t.Errorf("truncated pid marker leaked: %q", sink.String())
+	}
+}

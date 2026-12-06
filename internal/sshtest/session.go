@@ -121,7 +121,7 @@ func (s *Server) handleSession(nch ssh.NewChannel, release func()) {
 			}()
 		case "signal":
 			var p struct{ Name string }
-			if ssh.Unmarshal(req.Payload, &p) == nil && current != nil {
+			if ssh.Unmarshal(req.Payload, &p) == nil && current != nil && !s.set.ignoreSig {
 				select {
 				case current.sigCh <- p.Name:
 				default:
@@ -201,6 +201,9 @@ func (s *Server) runBash(e Exec) int {
 	}()
 
 	pgid := cmd.Process.Pid
+	if s.set.ignoreSig {
+		return s.abandonOnClose(cmd, e)
+	}
 	done := make(chan struct{})
 	var fwd sync.WaitGroup
 	fwd.Add(1)
@@ -227,6 +230,23 @@ func (s *Server) runBash(e Exec) int {
 	// Reap stragglers that outlived the shell.
 	_ = syscall.Kill(-pgid, syscall.SIGKILL)
 
+	return exitCode(e, err)
+}
+
+// abandonOnClose waits for the command like runBash does, but when the
+// channel closes it returns immediately and leaves the process running.
+func (s *Server) abandonOnClose(cmd *exec.Cmd, e Exec) int {
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	select {
+	case err := <-waited:
+		return exitCode(e, err)
+	case <-e.closed.Done():
+		return -1
+	}
+}
+
+func exitCode(e Exec, err error) int {
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {

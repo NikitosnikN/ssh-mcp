@@ -1,9 +1,9 @@
 package session
 
 import (
+	"crypto/rand"
 	"fmt"
 	"sort"
-	"strconv"
 	"sync"
 	"time"
 
@@ -109,8 +109,9 @@ func (m *Manager) open(host string, o Opts, isDefault bool) (*Session, error) {
 	}
 
 	m.mu.Lock()
+	id := m.newIDLocked()
 	m.next++
-	id := "s" + strconv.Itoa(m.next)
+	seq := m.next
 	now := m.clock()
 	clock := m.clock
 	m.mu.Unlock()
@@ -120,6 +121,7 @@ func (m *Manager) open(host string, o Opts, isDefault bool) (*Session, error) {
 		return nil, core.Errf(core.ErrInternal, "session store: %v", err)
 	}
 	s := newSession(id, host, target, mode, st, now, clock)
+	s.seq = seq
 	s.Default = isDefault
 	s.cwd = o.Cwd
 	s.MergeEnv(o.Env)
@@ -167,7 +169,7 @@ func (m *Manager) Default(host string) (*Session, error) {
 	return s, nil
 }
 
-// List returns snapshots of all sessions sorted by numeric id.
+// List returns snapshots of all sessions in creation order.
 func (m *Manager) List() []Info {
 	m.mu.Lock()
 	all := make([]*Session, 0, len(m.sessions))
@@ -175,7 +177,7 @@ func (m *Manager) List() []Info {
 		all = append(all, s)
 	}
 	m.mu.Unlock()
-	sort.Slice(all, func(i, j int) bool { return idNum(all[i].ID) < idNum(all[j].ID) })
+	sort.Slice(all, func(i, j int) bool { return all[i].seq < all[j].seq })
 	out := make([]Info, len(all))
 	for i, s := range all {
 		out[i] = s.Info()
@@ -183,9 +185,30 @@ func (m *Manager) List() []Info {
 	return out
 }
 
-func idNum(id string) int {
-	n, _ := strconv.Atoi(id[1:])
-	return n
+// idAlphabet is lowercase base32 without ambiguous characters.
+const (
+	idAlphabet = "abcdefghijklmnopqrstuvwxyz234567"
+	idLen      = 6
+)
+
+// newIDLocked returns a fresh session id: "s" plus idLen random characters.
+// Ids must be unique across processes sharing a storage or remote /tmp, so a
+// per-process counter is not enough. m.mu must be held.
+func (m *Manager) newIDLocked() string {
+	for {
+		var b [idLen]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			panic("session: crypto/rand: " + err.Error())
+		}
+		id := make([]byte, 1+idLen)
+		id[0] = 's'
+		for i, r := range b {
+			id[1+i] = idAlphabet[int(r)%len(idAlphabet)]
+		}
+		if _, taken := m.sessions[string(id)]; !taken {
+			return string(id)
+		}
+	}
 }
 
 // Close ends a session: hooks run, then its local output directory is
@@ -297,7 +320,7 @@ func (m *Manager) Reap() []string {
 		}
 	}
 	m.mu.Unlock()
-	sort.Slice(stale, func(i, j int) bool { return idNum(stale[i]) < idNum(stale[j]) })
+	sort.Strings(stale)
 	for _, id := range stale {
 		_ = m.Close(id)
 	}

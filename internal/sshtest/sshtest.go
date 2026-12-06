@@ -73,6 +73,7 @@ type settings struct {
 	forward     bool
 	latency     time.Duration
 	user        string
+	ignoreSig   bool
 }
 
 // WithHandler replaces the default bash handler. The returned value is the
@@ -96,6 +97,12 @@ func WithLatency(d time.Duration) Option { return func(s *settings) { s.latency 
 
 // WithUser overrides the accepted user name (default "tester").
 func WithUser(u string) Option { return func(s *settings) { s.user = u } }
+
+// WithIgnoreSignals mimics OpenSSH serving root: "signal" requests are
+// acknowledged but ignored, and closing a channel does not kill the running
+// command (it is simply abandoned). Use it to test kill paths that must not
+// rely on SSH signals.
+func WithIgnoreSignals() Option { return func(s *settings) { s.ignoreSig = true } }
 
 // Server is a running in-process SSH server.
 type Server struct {

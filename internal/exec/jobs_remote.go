@@ -36,6 +36,10 @@ func (m *Jobs) startRemote(ctx context.Context, j *Job, script string) error {
 	var sb strings.Builder
 	sb.WriteString("RT=" + session.Quote(rt) + "\n")
 	sb.WriteString(`mkdir -m 700 -p "$RT" && mkdir -m 700 -p "$RT/jobs" || exit 1` + "\n")
+	sweep := m.takeSweep(j.Session)
+	if sweep {
+		sb.WriteString(sweepScript(rt))
+	}
 	// Without setsid (e.g. macOS hosts) job control gives the job its own
 	// process group so it survives the channel being closed.
 	sb.WriteString("if command -v setsid >/dev/null 2>&1; then S=setsid; else S=; set -m; fi\n")
@@ -44,15 +48,55 @@ func (m *Jobs) startRemote(ctx context.Context, j *Job, script string) error {
 	sb.WriteString("echo $! > " + session.Quote(base+".pid") + "\n")
 	_, se, res, err := m.execOut(ctx, j.sess, sb.String())
 	if err != nil {
+		m.undoSweep(j.Session, sweep)
 		return fmt.Errorf("start job: %w", err)
 	}
 	if res.Exit != 0 {
+		m.undoSweep(j.Session, sweep)
 		return core.Errf(core.ErrInternal, "start job: exit %d: %s", res.Exit, strings.TrimSpace(string(se)))
 	}
 	m.mu.Lock()
 	m.rtReady[j.Session] = true
 	m.mu.Unlock()
 	return nil
+}
+
+// takeSweep reports whether the caller must sweep stale host directories:
+// true once per session.
+func (m *Jobs) takeSweep(sid string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.swept == nil {
+		m.swept = map[string]bool{}
+	}
+	if m.swept[sid] {
+		return false
+	}
+	m.swept[sid] = true
+	return true
+}
+
+func (m *Jobs) undoSweep(sid string, taken bool) {
+	if !taken {
+		return
+	}
+	m.mu.Lock()
+	delete(m.swept, sid)
+	m.mu.Unlock()
+}
+
+// sweepScript removes ssh-mcp-* directories of the same user next to rt that
+// have seen no activity for 24 hours (leftovers of dead servers). A directory
+// counts as active when anything inside it changed, since a long job only
+// touches its own files, not the directory. Best effort and silent.
+func sweepScript(rt string) string {
+	dir := rt[:strings.LastIndexByte(rt, '/')]
+	if dir == "" {
+		dir = "/"
+	}
+	return "( find " + session.Quote(dir) + ` -maxdepth 1 -name 'ssh-mcp-*' -type d -user "$(id -un)" -mmin +1440 2>/dev/null | ` +
+		`while IFS= read -r d; do [ "$d" = "$RT" ] && continue; ` +
+		`[ -z "$(find "$d" -mmin -1440 -print -quit 2>/dev/null)" ] && rm -rf "$d"; done ) >/dev/null 2>&1 || true` + "\n"
 }
 
 // refresh updates the state of a remote job from its rc/pid files.
