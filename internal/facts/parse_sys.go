@@ -157,7 +157,7 @@ func isPublic(addr string) bool {
 	if i := strings.Index(addr, "%"); i >= 0 { // 127.0.0.53%lo
 		addr = addr[:i]
 	}
-	return !(strings.HasPrefix(addr, "127.") || addr == "::1")
+	return !strings.HasPrefix(addr, "127.") && addr != "::1"
 }
 
 // parseDocker reads "name|state|status" lines; nil when docker is absent or

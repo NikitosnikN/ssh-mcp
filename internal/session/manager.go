@@ -161,7 +161,7 @@ func (m *Manager) Default(host string) (*Session, error) {
 	// Lost a creation race: keep the first and drop the spare.
 	if cur := m.defaults[host]; cur != s && cur != nil {
 		delete(m.sessions, s.ID)
-		go m.store.RemoveSession(s.ID)
+		go func() { _ = m.store.RemoveSession(s.ID) }()
 		return cur, nil
 	}
 	return s, nil

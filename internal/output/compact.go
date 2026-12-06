@@ -108,7 +108,7 @@ var (
 // compactSS handles `ss -tlnp` style listings and prints
 // `proto local process` (header kept), folding repeated processes into name×N.
 func compactSS(args []string, text string) (string, bool) {
-	if !(hasShortFlag(args, 'l') || hasShortFlag(args, 'a') || hasArg(args, "--listening")) {
+	if !hasShortFlag(args, 'l') && !hasShortFlag(args, 'a') && !hasArg(args, "--listening") {
 		return "", false
 	}
 	lines := nonEmptyLines(text)
@@ -189,7 +189,7 @@ func foldProcs(inner string) string {
 // compactDocker handles `docker ps` with the default format and prints
 // `name status image`.
 func compactDocker(args []string, text string) (string, bool) {
-	if len(args) == 0 || (args[0] != "ps" && !(args[0] == "container" && len(args) > 1 && args[1] == "ls")) {
+	if len(args) == 0 || (args[0] != "ps" && (args[0] != "container" || len(args) < 2 || args[1] != "ls")) {
 		return "", false
 	}
 	if hasArg(args, "--format", "-q", "--quiet", "--no-trunc") || hasShortFlag(args, 'q') {
@@ -334,7 +334,7 @@ const psCmdMax = 60
 
 // compactPS handles `ps aux` / `ps -ef` style output: header and rows are
 // kept, the COMMAND column is truncated to 60 characters.
-func compactPS(args []string, text string) (string, bool) {
+func compactPS(_ []string, text string) (string, bool) {
 	lines := nonEmptyLines(text)
 	if len(lines) < 2 {
 		return "", false

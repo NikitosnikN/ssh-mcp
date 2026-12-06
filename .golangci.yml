@@ -1,0 +1,86 @@
+version: "2"
+
+run:
+  timeout: 5m
+  build-tags:
+    - e2e
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - gosec
+    - misspell
+    - revive
+  settings:
+    errcheck:
+      exclude-functions:
+        # Best-effort writes to the user's terminal / in-memory writers.
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    gosec:
+      excludes:
+        # G204: this tool exists to run commands the operator/agent chose;
+        # the subprocess arguments are not attacker-controlled input.
+        - G204
+        # G304: reading files named in the config (identity, known_hosts,
+        # tokens) and stored outputs is the intended behaviour.
+        - G304
+        # G301/G302/G306: file and directory permissions are chosen
+        # deliberately (private dirs 0700/0750, remote file modes from the
+        # caller's request).
+        - G301
+        - G302
+        - G306
+        # G115: integer conversions are between sizes bounded by config limits.
+        - G115
+        # G101: "token"/"password" identifiers are field names, not secrets.
+        - G101
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: increment-decrement
+        - name: var-declaration
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: indent-error-flow
+        - name: errorf
+        - name: empty-block
+        - name: superfluous-else
+  exclusions:
+    generated: lax
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+          - errcheck
+          - revive
+      - path: ^test/e2e/
+        linters:
+          - gosec
+          - revive
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/NikitosnikN/ssh-mcp

@@ -53,15 +53,15 @@ func (p *Pool) keepalive(c *conn) {
 			}
 		case <-timer.C:
 			p.markDead(c, errors.New("keepalive timed out"))
-			<-res // the request fails once the client is closed
+			<-res //nolint:errcheck // only waits for the request goroutine; its error is irrelevant here
 			return
 		case <-c.deadCh:
 			timer.Stop()
-			<-res
+			<-res //nolint:errcheck // see above
 			return
 		case <-p.ctx.Done():
 			timer.Stop()
-			<-res
+			<-res //nolint:errcheck // see above
 			return
 		}
 	}

@@ -328,10 +328,9 @@ func (r *ReadResult) render() string {
 	if r.OutID != "" {
 		sb.WriteString(" [out:" + r.OutID + "]")
 	}
-	switch {
-	case r.NewOut == 0:
+	if r.NewOut == 0 {
 		sb.WriteString(" (no new output)")
-	default:
+	} else {
 		if r.Stdout != "" {
 			sb.WriteString("\n" + r.Stdout)
 		}

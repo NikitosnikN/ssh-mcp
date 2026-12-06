@@ -158,7 +158,7 @@ func (e *Engine) hosts(c core.Caller) *core.Response {
 }
 
 // Policy explains guard decisions without executing anything.
-func (e *Engine) Policy(_ context.Context, c core.Caller, req core.PolicyRequest) (*core.Response, error) {
+func (e *Engine) Policy(_ context.Context, _ core.Caller, req core.PolicyRequest) (*core.Response, error) {
 	switch req.Action {
 	case "show":
 		return &core.Response{Text: e.guard.Show(req.Category)}, nil

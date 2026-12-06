@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/NikitosnikN/ssh-mcp/internal/core"
 	"github.com/urfave/cli/v3"
+
+	"github.com/NikitosnikN/ssh-mcp/internal/core"
 )
 
 // maxConfirmRounds bounds automatic confirm retries for one invocation.

@@ -5,8 +5,9 @@ import (
 	"io"
 	"slices"
 
-	"github.com/NikitosnikN/ssh-mcp/internal/core"
 	"github.com/urfave/cli/v3"
+
+	"github.com/NikitosnikN/ssh-mcp/internal/core"
 )
 
 func (c *CLI) outCmd() *cli.Command {

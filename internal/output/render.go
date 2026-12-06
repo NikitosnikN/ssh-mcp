@@ -132,7 +132,7 @@ func renderTag(r *CmdResult, o RenderOpts) string {
 	if r.ID != "" {
 		sb.WriteString("[" + r.ID + "]")
 	} else {
-		sb.WriteString(fmt.Sprintf("[%d %s]", r.N, tagCmd(r.Cmd)))
+		fmt.Fprintf(&sb, "[%d %s]", r.N, tagCmd(r.Cmd))
 	}
 	sb.WriteByte(' ')
 	timed := false
