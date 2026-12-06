@@ -1,0 +1,4 @@
+bin/
+/ssh-mcp
+*.test
+coverage.out
