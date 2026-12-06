@@ -227,7 +227,7 @@ func (c *CLI) finish(o *common, resp *core.Response, err error) error {
 		return fail(err)
 	}
 	c.printResponse(o, resp)
-	if resp.IsError {
+	if resp.IsError || resp.Failed {
 		return cli.Exit("", ExitFail)
 	}
 	return nil

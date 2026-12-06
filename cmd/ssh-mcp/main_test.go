@@ -23,11 +23,13 @@ func freeAddr(t *testing.T) string {
 	return l.Addr().String()
 }
 
-// TestServeAndCLIEndToEnd runs the real `serve` (placeholder engine) and the
+// TestServeAndCLIEndToEnd runs the real `serve` (real engine) and the
 // real CLI against it: health, transport, error mapping and graceful stop.
 func TestServeAndCLIEndToEnd(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(cfgPath, []byte("hosts: {}\n"), 0o600); err != nil {
+	dir := t.TempDir()
+	cfg := "hosts: {}\naudit:\n  file: " + filepath.Join(dir, "audit.jsonl") + "\ndefaults:\n  storage:\n    dir: " + dir + "\n"
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	addr := freeAddr(t)
@@ -49,9 +51,13 @@ func TestServeAndCLIEndToEnd(t *testing.T) {
 	var out, errb bytes.Buffer
 	cli := newCLI(strings.NewReader(""), &out, &errb)
 	cli.Getenv = func(k string) string { return map[string]string{"SSH_MCP_URL": base, "SSH_MCP_NO_AUTOSTART": "1"}[k] }
-	// The placeholder engine answers "not implemented" (internal -> 500 -> exit 1).
-	if code := cli.Run(ctx, []string{"hosts"}); code != client.ExitFail || !strings.Contains(errb.String(), "not implemented") {
-		t.Errorf("hosts: code %d stderr %q", code, errb.String())
+	if code := cli.Run(ctx, []string{"hosts"}); code != client.ExitOK || !strings.Contains(out.String(), "no hosts configured") {
+		t.Errorf("hosts: code %d out %q stderr %q", code, out.String(), errb.String())
+	}
+	// Errors from the engine map to exit 1.
+	errb.Reset()
+	if code := cli.Run(ctx, []string{"run", "nope", "id"}); code != client.ExitFail || !strings.Contains(errb.String(), "unknown host") {
+		t.Errorf("run unknown host: code %d stderr %q", code, errb.String())
 	}
 	out.Reset()
 	if code := cli.Run(ctx, []string{"version"}); code != 0 || !strings.HasPrefix(out.String(), "ssh-mcp ") {

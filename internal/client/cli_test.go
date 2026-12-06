@@ -267,6 +267,9 @@ func TestExitCodes(t *testing.T) {
 		{"IsError response", func(string, map[string]any, int) (int, any) {
 			return 200, core.Response{Text: "exit=2", IsError: true}
 		}, []string{"run", "h", "false"}, 1, ""},
+		{"Failed response", func(string, map[string]any, int) (int, any) {
+			return 200, core.Response{Text: "[1 false] exit=1", Failed: true}
+		}, []string{"run", "h", "false"}, 1, ""},
 		{"api 404", apiErr(404, "not_found", "unknown host"), []string{"run", "nope", "id"}, 1, "unknown host"},
 		{"api 403", apiErr(403, "forbidden", "denied"), []string{"run", "h", "id"}, 1, "denied"},
 		{"api 401 plain", func(string, map[string]any, int) (int, any) { return 401, map[string]any{} }, []string{"hosts"}, 1, ""},

@@ -39,6 +39,7 @@ type Response struct {
 	Text    string          `json:"text"`
 	Data    any             `json:"data,omitempty"`
 	IsError bool            `json:"is_error,omitempty"`
+	Failed  bool            `json:"failed,omitempty"` // a command ran and failed (exit != 0, timeout, expect); the CLI exits 1
 	Confirm *ConfirmRequest `json:"confirm,omitempty"`
 }
 
