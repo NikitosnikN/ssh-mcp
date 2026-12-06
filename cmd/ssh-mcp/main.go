@@ -4,7 +4,7 @@ package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,6 +17,7 @@ import (
 	"github.com/NikitosnikN/ssh-mcp/internal/config"
 	"github.com/NikitosnikN/ssh-mcp/internal/engine"
 	"github.com/NikitosnikN/ssh-mcp/internal/server"
+	"github.com/urfave/cli/v3"
 )
 
 // version is overridden at build time: -ldflags "-X main.version=v0.1.0".
@@ -54,46 +55,76 @@ func autostart(ctx context.Context, baseURL string) error {
 	return err
 }
 
-// serve implements `ssh-mcp serve`.
+// serveFlags are the options of `ssh-mcp serve`.
+type serveFlags struct {
+	cfgPath, listen, cert, key string
+	detach, structured         bool
+}
+
+// serve implements `ssh-mcp serve`; args are the arguments after "serve".
 func serve(ctx context.Context, args []string, stderr io.Writer) int {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: ssh-mcp serve [--config path] [--listen addr] [--tls-cert f --tls-key f] [--detach] [--structured]")
-	}
 	var (
-		cfgPath, listen, cert, key string
-		detach, structured         bool
+		f    serveFlags
+		code = client.ExitOK
 	)
-	fs.StringVar(&cfgPath, "config", "", "config file (default $SSH_MCP_CONFIG or ~/.config/ssh-mcp/config.yaml)")
-	fs.StringVar(&listen, "listen", "", "listen address (default http.listen, 127.0.0.1:7422)")
-	fs.StringVar(&cert, "tls-cert", "", "TLS certificate file")
-	fs.StringVar(&key, "tls-key", "", "TLS key file")
-	fs.BoolVar(&detach, "detach", false, "run in the background; logs go to ~/.local/state/ssh-mcp/server.log")
-	fs.BoolVar(&structured, "structured", false, "also send structuredContent in MCP tool results")
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return client.ExitOK
+	cmd := &cli.Command{
+		Name:      "ssh-mcp serve",
+		Usage:     "run the MCP + REST server",
+		UsageText: "ssh-mcp serve [options]",
+		Writer:    stderr,
+		ErrWriter: stderr,
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "config", Usage: "config file (default $SSH_MCP_CONFIG or ~/.config/ssh-mcp/config.yaml)", Destination: &f.cfgPath},
+			&cli.StringFlag{Name: "listen", Usage: "listen address (default http.listen, 127.0.0.1:7422)", Destination: &f.listen},
+			&cli.StringFlag{Name: "tls-cert", Usage: "TLS certificate file", Destination: &f.cert},
+			&cli.StringFlag{Name: "tls-key", Usage: "TLS key file", Destination: &f.key},
+			&cli.BoolFlag{Name: "detach", Usage: "run in the background; logs go to ~/.local/state/ssh-mcp/server.log", Destination: &f.detach},
+			&cli.BoolFlag{Name: "structured", Usage: "also send structuredContent in MCP tool results", Destination: &f.structured},
+		},
+		HideHelpCommand: true,
+		ExitErrHandler:  func(context.Context, *cli.Command, error) {},
+		OnUsageError: func(_ context.Context, _ *cli.Command, err error, _ bool) error {
+			fmt.Fprintf(stderr, "ssh-mcp: %v\n", err)
+			return cli.Exit("", client.ExitUsage)
+		},
+		Action: func(ctx context.Context, _ *cli.Command) error {
+			code = runServe(ctx, args, f, stderr)
+			return nil
+		},
+	}
+	// A fresh context keeps urfave from attaching this command to the outer
+	// `serve` command stored in ctx; cancellation is forwarded.
+	runCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	defer context.AfterFunc(ctx, cancel)()
+	if err := cmd.Run(runCtx, append([]string{"ssh-mcp serve"}, args...)); err != nil {
+		var ec cli.ExitCoder
+		if errors.As(err, &ec) {
+			return ec.ExitCode()
 		}
+		fmt.Fprintf(stderr, "ssh-mcp: %v\n", err)
 		return client.ExitUsage
 	}
+	return code
+}
 
-	cfg, err := config.Load(cfgPath)
+func runServe(ctx context.Context, args []string, f serveFlags, stderr io.Writer) int {
+	cfg, err := config.Load(f.cfgPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "ssh-mcp: config: %v\n", err)
 		return client.ExitUsage
 	}
-	if listen != "" {
-		cfg.HTTP.Listen = listen
+	if f.listen != "" {
+		cfg.HTTP.Listen = f.listen
 	}
-	if cert != "" {
-		cfg.HTTP.TLSCert = cert
+	if f.cert != "" {
+		cfg.HTTP.TLSCert = f.cert
 	}
-	if key != "" {
-		cfg.HTTP.TLSKey = key
+	if f.key != "" {
+		cfg.HTTP.TLSKey = f.key
 	}
 
-	if detach {
+	if f.detach {
 		return detachServe(ctx, args, cfg, stderr)
 	}
 
@@ -104,7 +135,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) int {
 	}
 	defer eng.Close()
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	srv, err := server.New(cfg, eng, server.WithVersion(version), server.WithStructured(structured), server.WithLogger(logger))
+	srv, err := server.New(cfg, eng, server.WithVersion(version), server.WithStructured(f.structured), server.WithLogger(logger))
 	if err != nil {
 		fmt.Fprintf(stderr, "ssh-mcp: %v\n", err)
 		return client.ExitUsage

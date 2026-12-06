@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/NikitosnikN/ssh-mcp/internal/core"
+	"github.com/urfave/cli/v3"
 )
 
 // Exit codes.
@@ -39,17 +39,10 @@ type CLI struct {
 	// nil disables autostart.
 	Start func(ctx context.Context, baseURL string) error
 	// Serve implements `ssh-mcp serve` (kept in main: it needs the engine).
+	// It receives the raw arguments after "serve".
 	Serve   func(ctx context.Context, args []string) int
 	Version string
 	HTTP    *http.Client // nil = http.DefaultClient
-}
-
-// common holds the options every client command shares.
-type common struct {
-	url         string
-	noAutostart bool
-	session     string
-	json        bool
 }
 
 func (c *CLI) getenv(k string) string {
@@ -71,135 +64,6 @@ func (c *CLI) terminal() bool {
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
-func (c *CLI) defaults() *common {
-	o := &common{url: c.getenv("SSH_MCP_URL"), session: c.getenv("SSH_MCP_SESSION")}
-	if o.url == "" {
-		o.url = DefaultURL
-	}
-	switch strings.ToLower(c.getenv("SSH_MCP_NO_AUTOSTART")) {
-	case "1", "true", "yes", "on":
-		o.noAutostart = true
-	}
-	return o
-}
-
-// register adds the shared flags; current values of o act as defaults.
-func (o *common) register(fs *flag.FlagSet) {
-	fs.StringVar(&o.url, "url", o.url, "")
-	fs.BoolVar(&o.noAutostart, "no-autostart", o.noAutostart, "")
-	fs.StringVar(&o.session, "s", o.session, "")
-	fs.StringVar(&o.session, "session", o.session, "")
-	fs.BoolVar(&o.json, "json", o.json, "")
-}
-
-// stringList is a repeatable string flag.
-type stringList []string
-
-func (s *stringList) String() string     { return strings.Join(*s, ",") }
-func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
-
-// parseInterspersed parses flags that may appear before, between or after
-// positional arguments (`run prod 'df -h' -p`). A lone "--" ends flag
-// parsing; everything after it is positional.
-func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
-	var pos []string
-	for {
-		if len(args) > 0 && args[0] == "--" {
-			return append(pos, args[1:]...), nil
-		}
-		if err := fs.Parse(args); err != nil {
-			return nil, err
-		}
-		consumed := len(args) - fs.NArg()
-		rest := fs.Args()
-		if consumed > 0 && args[consumed-1] == "--" {
-			// flag.Parse swallowed a terminator.
-			return append(pos, rest...), nil
-		}
-		if len(rest) == 0 {
-			return pos, nil
-		}
-		pos = append(pos, rest[0])
-		args = rest[1:]
-	}
-}
-
-type parsed struct {
-	pos []string
-	o   *common
-}
-
-// newFlagSet builds a silent flag set; errors are reported by parse.
-func newFlagSet(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	fs.Usage = func() {}
-	return fs
-}
-
-// parse runs parseInterspersed and reports usage problems. ok=false means
-// the command is finished with the returned exit code.
-func (c *CLI) parse(cmd string, fs *flag.FlagSet, args []string) (pos []string, code int, ok bool) {
-	pos, err := parseInterspersed(fs, args)
-	if err == nil {
-		return pos, 0, true
-	}
-	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(c.Stdout, usageFor(cmd))
-		return nil, ExitOK, false
-	}
-	return nil, c.usageErr(cmd, "%v", err), false
-}
-
-func (c *CLI) usageErr(cmd, format string, a ...any) int {
-	fmt.Fprintf(c.Stderr, "ssh-mcp: %s\n%s\n", fmt.Sprintf(format, a...), usageFor(cmd))
-	return ExitUsage
-}
-
-// Run executes one CLI invocation (args exclude the program name) and
-// returns the process exit code.
-func (c *CLI) Run(ctx context.Context, args []string) int {
-	o := c.defaults()
-	g := newFlagSet("ssh-mcp")
-	o.register(g)
-	// Leading global flags (ssh-mcp --url http://h:7422 run ...); the flag
-	// package stops at the first non-flag, which is the command name.
-	if err := g.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(c.Stdout, helpText())
-			return ExitOK
-		}
-		fmt.Fprintf(c.Stderr, "ssh-mcp: %v\n%s\n", err, helpText())
-		return ExitUsage
-	}
-	args = g.Args()
-	if len(args) == 0 {
-		fmt.Fprintln(c.Stderr, helpText())
-		return ExitUsage
-	}
-	cmd, rest := args[0], args[1:]
-	switch cmd {
-	case "help", "-h", "--help":
-		fmt.Fprintln(c.Stdout, helpText())
-		return ExitOK
-	case "version", "--version":
-		fmt.Fprintln(c.Stdout, "ssh-mcp "+c.versionOrDev())
-		return ExitOK
-	case "serve":
-		if c.Serve == nil {
-			fmt.Fprintln(c.Stderr, "ssh-mcp: serve is not available in this build")
-			return ExitFail
-		}
-		return c.Serve(ctx, rest)
-	}
-	handler, ok := c.commands()[cmd]
-	if !ok {
-		fmt.Fprintf(c.Stderr, "ssh-mcp: unknown command %q\n%s\n", cmd, helpText())
-		return ExitUsage
-	}
-	return handler(ctx, o, rest)
-}
-
 func (c *CLI) versionOrDev() string {
 	if c.Version == "" {
 		return "dev"
@@ -207,27 +71,145 @@ func (c *CLI) versionOrDev() string {
 	return c.Version
 }
 
-type cmdFunc func(ctx context.Context, o *common, args []string) int
+// Run executes one CLI invocation (args exclude the program name) and
+// returns the process exit code.
+func (c *CLI) Run(ctx context.Context, args []string) int {
+	err := c.root().Run(ctx, append([]string{"ssh-mcp"}, args...))
+	return c.exitCode(err)
+}
 
-func (c *CLI) commands() map[string]cmdFunc {
-	return map[string]cmdFunc{
-		"run":      c.cmdRun,
-		"out":      c.cmdOut,
-		"job":      c.cmdJob,
-		"jobs":     c.cmdJobs,
-		"overview": c.cmdOverview,
-		"sessions": c.cmdSessions,
-		"session":  c.cmdSession,
-		"hosts":    c.cmdHosts,
-		"policy":   c.cmdPolicy,
-		"fs":       c.cmdFS,
-		"trust":    c.cmdTrust,
+// exitCode reports err on stderr and maps it to an exit code. Errors that
+// are not cli.ExitCoders (flag parsing, bad flag values) are usage errors.
+func (c *CLI) exitCode(err error) int {
+	if err == nil {
+		return ExitOK
 	}
+	var ec cli.ExitCoder
+	if errors.As(err, &ec) {
+		if msg := ec.Error(); msg != "" {
+			fmt.Fprintf(c.Stderr, "ssh-mcp: %s\n", msg)
+		}
+		return ec.ExitCode()
+	}
+	fmt.Fprintf(c.Stderr, "ssh-mcp: %v\n", err)
+	return ExitUsage
+}
+
+// root builds the command tree. It is rebuilt on every Run because flag
+// values are stored in the flags themselves.
+func (c *CLI) root() *cli.Command {
+	return &cli.Command{
+		Name:                      "ssh-mcp",
+		Usage:                     "long-lived SSH sessions for AI agents (MCP server + CLI client)",
+		UsageText:                 "ssh-mcp [global options] <command> [args]",
+		Description:               "Flags may appear before or after the command's arguments.\nExit codes: 0 ok, 1 command failed, 2 usage/transport error.",
+		Reader:                    c.Stdin,
+		Writer:                    c.Stdout,
+		ErrWriter:                 c.Stderr,
+		Flags:                     c.globalFlags(),
+		Commands:                  c.commands(),
+		DisableSliceFlagSeparator: true,
+		// Run maps errors to exit codes itself; never os.Exit from the library.
+		ExitErrHandler: func(context.Context, *cli.Command, error) {},
+		OnUsageError:   c.onUsageError,
+		Action:         c.rootAction,
+	}
+}
+
+// rootAction runs when no command matched.
+func (c *CLI) rootAction(_ context.Context, cmd *cli.Command) error {
+	if cmd.Bool("version") {
+		fmt.Fprintln(c.Stdout, "ssh-mcp "+c.versionOrDev())
+		return nil
+	}
+	if cmd.NArg() == 0 {
+		cli.HelpPrinter(c.Stderr, cli.RootCommandHelpTemplate, cmd.Root())
+		return cli.Exit("", ExitUsage)
+	}
+	return cli.Exit(fmt.Sprintf("unknown command %q (see 'ssh-mcp help')", cmd.Args().First()), ExitUsage)
+}
+
+func (c *CLI) commands() []*cli.Command {
+	return []*cli.Command{
+		c.serveCmd(),
+		c.runCmd(),
+		c.outCmd(),
+		c.jobCmd(),
+		c.jobsCmd(),
+		c.overviewCmd(),
+		c.sessionsCmd(),
+		c.sessionCmd(),
+		c.hostsCmd(),
+		c.policyCmd(),
+		c.fsCmd(),
+		c.trustCmd(),
+		c.versionCmd(),
+	}
+}
+
+func (c *CLI) serveCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "serve",
+		Usage: "run the MCP + REST server",
+		UsageText: "ssh-mcp serve [--config f] [--listen addr] [--tls-cert f --tls-key f]\n" +
+			"                [--detach] [--structured]",
+		// serve parses its own flags (see cmd/ssh-mcp).
+		SkipFlagParsing: true,
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if c.Serve == nil {
+				return cli.Exit("serve is not available in this build", ExitFail)
+			}
+			if code := c.Serve(ctx, cmd.Args().Slice()); code != ExitOK {
+				return cli.Exit("", code)
+			}
+			return nil
+		},
+	}
+}
+
+func (c *CLI) versionCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "version",
+		Usage: "print the version",
+		Action: func(context.Context, *cli.Command) error {
+			fmt.Fprintln(c.Stdout, "ssh-mcp "+c.versionOrDev())
+			return nil
+		},
+	}
+}
+
+// newCmd builds a client command whose action receives the global options.
+func (c *CLI) newCmd(name, usage, argsUsage string, flags []cli.Flag,
+	run func(ctx context.Context, cmd *cli.Command, o *common) error) *cli.Command {
+	return &cli.Command{
+		Name: name, Usage: usage, ArgsUsage: argsUsage, Flags: flags,
+		DisableSliceFlagSeparator: true,
+		// A positional named "help" must stay an argument, not a subcommand.
+		HideHelpCommand: true,
+		OnUsageError:    c.onUsageError,
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return run(ctx, cmd, c.common(cmd))
+		},
+	}
+}
+
+func (c *CLI) onUsageError(_ context.Context, cmd *cli.Command, err error, _ bool) error {
+	return cli.Exit(fmt.Sprintf("%v\nsee '%s --help'", err, cmd.FullName()), ExitUsage)
+}
+
+// usageErr is a usage error that also shows how to call the command.
+func usageErr(cmd *cli.Command, format string, a ...any) error {
+	usage := cmd.UsageText
+	if usage == "" {
+		usage = strings.TrimSpace(cmd.FullName() + " " + cmd.ArgsUsage)
+	}
+	return cli.Exit(fmt.Sprintf(format, a...)+"\nusage: "+usage, ExitUsage)
 }
 
 // call performs a REST call, starting a local server once if needed.
 func (c *CLI) call(ctx context.Context, o *common, endpoint string, req any) (*core.Response, error) {
-	cl := &Client{BaseURL: o.url, Token: c.getenv("SSH_MCP_TOKEN"), HTTP: c.HTTP}
+	token := o.token
+	cl := &Client{BaseURL: o.url, Token: token, HTTP: c.HTTP}
 	resp, err := cl.Call(ctx, endpoint, req)
 	if err != nil && c.Start != nil && ShouldAutostart(o.url, o.noAutostart, err) {
 		fmt.Fprintln(c.Stderr, "ssh-mcp: server not running, starting it...")
@@ -239,16 +221,16 @@ func (c *CLI) call(ctx context.Context, o *common, endpoint string, req any) (*c
 	return resp, err
 }
 
-// finish prints a response and maps it to an exit code.
-func (c *CLI) finish(o *common, resp *core.Response, err error) int {
+// finish prints a response and maps it to an exit error.
+func (c *CLI) finish(o *common, resp *core.Response, err error) error {
 	if err != nil {
-		return c.fail(err)
+		return fail(err)
 	}
 	c.printResponse(o, resp)
 	if resp.IsError {
-		return ExitFail
+		return cli.Exit("", ExitFail)
 	}
-	return ExitOK
+	return nil
 }
 
 func (c *CLI) printResponse(o *common, resp *core.Response) {
@@ -270,13 +252,11 @@ func (c *CLI) printResponse(o *common, resp *core.Response) {
 	}
 }
 
-// fail reports an error: server answers are exit 1, everything else 2.
-func (c *CLI) fail(err error) int {
+// fail maps an error: server answers are exit 1, everything else 2.
+func fail(err error) error {
 	var ae *APIError
 	if errors.As(err, &ae) {
-		fmt.Fprintf(c.Stderr, "ssh-mcp: %v\n", ae)
-		return ExitFail
+		return cli.Exit(ae.Error(), ExitFail)
 	}
-	fmt.Fprintf(c.Stderr, "ssh-mcp: %v\n", err)
-	return ExitUsage
+	return cli.Exit(err.Error(), ExitUsage)
 }

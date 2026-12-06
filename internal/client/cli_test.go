@@ -425,13 +425,13 @@ func TestVersionHelpServe(t *testing.T) {
 		t.Errorf("version: %+v", r)
 	}
 	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}} {
-		if r := runCLI(t, nil, nil, "", args...); r.code != 0 || !strings.Contains(r.out, "commands:") {
+		if r := runCLI(t, nil, nil, "", args...); r.code != 0 || !strings.Contains(r.out, "COMMANDS:") {
 			t.Errorf("%v: %+v", args, r)
 		}
 	}
-	for cmd := range usages {
+	for _, cmd := range []string{"run", "out", "job", "jobs", "overview", "sessions", "session", "hosts", "policy", "fs", "trust"} {
 		r := runCLI(t, nil, nil, "", cmd, "-h")
-		if r.code != 0 || !strings.Contains(r.out, "usage: ssh-mcp") {
+		if r.code != 0 || !strings.Contains(r.out, "ssh-mcp "+cmd) {
 			t.Errorf("%s -h: %+v", cmd, r)
 		}
 	}
@@ -445,34 +445,77 @@ func TestVersionHelpServe(t *testing.T) {
 	}
 }
 
-func TestParseInterspersed(t *testing.T) {
+// urfave/cli v3 accepts flags before, between and after positionals and
+// treats everything after a lone "--" as positional.
+func TestInterspersedFlags(t *testing.T) {
 	tests := []struct {
+		name string
 		args []string
-		pos  []string
-		p    bool
-		t    string
+		cmds []any
+		want map[string]any // subset of the request body
 	}{
-		{[]string{"a", "-p", "b"}, []string{"a", "b"}, true, ""},
-		{[]string{"-t", "5s", "a", "b"}, []string{"a", "b"}, false, "5s"},
-		{[]string{"a", "b", "-t", "5s"}, []string{"a", "b"}, false, "5s"},
-		{[]string{"a", "--", "-p"}, []string{"a", "-p"}, false, ""},
-		{[]string{"-p", "--", "-t"}, []string{"-t"}, true, ""},
-		{[]string{"a", "-t=7s", "-p"}, []string{"a"}, true, "7s"},
-		{nil, nil, false, ""},
+		{"flag after", []string{"run", "prod", "a", "b", "-t", "5s"}, []any{"a", "b"}, map[string]any{"timeout": "5s"}},
+		{"flag between", []string{"run", "prod", "a", "-p", "b"}, []any{"a", "b"}, map[string]any{"parallel": true}},
+		{"flag before", []string{"run", "-t", "5s", "prod", "a", "b"}, []any{"a", "b"}, map[string]any{"timeout": "5s"}},
+		{"equals form", []string{"run", "prod", "a", "-t=7s", "-p"}, []any{"a"}, map[string]any{"timeout": "7s", "parallel": true}},
+		{"double dash", []string{"run", "prod", "a", "--", "-p"}, []any{"a", "-p"}, map[string]any{"parallel": nil}},
+		{"double dash first", []string{"run", "-p", "prod", "--", "-t"}, []any{"-t"}, map[string]any{"parallel": true}},
+		{"global flag after command", []string{"run", "prod", "a", "-s", "s9"}, []any{"prod", "a"}, map[string]any{"session": "s9"}},
 	}
 	for _, tc := range tests {
-		fs := newFlagSet("x")
-		var p bool
-		var tv string
-		fs.BoolVar(&p, "p", false, "")
-		fs.StringVar(&tv, "t", "", "")
-		pos, err := parseInterspersed(fs, tc.args)
-		if err != nil {
-			t.Errorf("%v: %v", tc.args, err)
-			continue
-		}
-		if strings.Join(pos, "|") != strings.Join(tc.pos, "|") || p != tc.p || tv != tc.t {
-			t.Errorf("%v: pos=%v p=%v t=%q; want %v %v %q", tc.args, pos, p, tv, tc.pos, tc.p, tc.t)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeAPI(t, nil)
+			r := runCLI(t, f, nil, "", tc.args...)
+			if r.code != 0 {
+				t.Fatalf("exit %d: %s", r.code, r.err)
+			}
+			body := f.last(t).body
+			got, _ := json.Marshal(body["cmds"])
+			want, _ := json.Marshal(tc.cmds)
+			if string(got) != string(want) {
+				t.Errorf("cmds %s, want %s", got, want)
+			}
+			for k, v := range tc.want {
+				if body[k] != v {
+					t.Errorf("body[%q] = %v, want %v", k, body[k], v)
+				}
+			}
+		})
+	}
+}
+
+func TestFlagsFromEnvAndToken(t *testing.T) {
+	f := newFakeAPI(t, nil)
+	r := runCLI(t, f, map[string]string{"SSH_MCP_TOKEN": "env-tok"}, "", "hosts", "--token", "flag-tok")
+	if r.code != 0 || f.last(t).auth != "Bearer flag-tok" {
+		t.Errorf("flag token: %+v auth %q", r, f.last(t).auth)
+	}
+	runCLI(t, f, map[string]string{"SSH_MCP_TOKEN": "env-tok"}, "", "hosts")
+	if got := f.last(t).auth; got != "Bearer env-tok" {
+		t.Errorf("env token: %q", got)
+	}
+}
+
+func TestRunBudgetRawHostFlag(t *testing.T) {
+	f := newFakeAPI(t, nil)
+	r := runCLI(t, f, nil, "", "run", "-s", "s1", "--host", "h1", "--budget", "500", "--raw", "id")
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.err)
+	}
+	b := f.last(t).body
+	if b["host"] != "h1" || b["session"] != "s1" || b["budget_tokens"] != float64(500) || b["raw"] != true {
+		t.Errorf("body %v", b)
+	}
+}
+
+func TestFSPatch(t *testing.T) {
+	f := newFakeAPI(t, nil)
+	r := runCLI(t, f, nil, "", "fs", "prod", "patch", "/etc/x", "--old", "a b", "--new", "c")
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.err)
+	}
+	want := `{"action":"patch","host":"prod","path":"/etc/x","old":"a b","new":"c"}`
+	if got, _ := json.Marshal(f.last(t).body); !jsonEqual(t, string(got), want) {
+		t.Errorf("body %s, want %s", got, want)
 	}
 }

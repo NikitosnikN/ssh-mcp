@@ -7,69 +7,68 @@ import (
 	"strings"
 
 	"github.com/NikitosnikN/ssh-mcp/internal/core"
+	"github.com/urfave/cli/v3"
 )
 
 // maxConfirmRounds bounds automatic confirm retries for one invocation.
 const maxConfirmRounds = 3
 
-// cmdRun: ssh-mcp run [host] 'cmd' ... [flags]
+// runCmd: ssh-mcp run [host] 'cmd' ... [flags]
 //
 // With a session (-s / SSH_MCP_SESSION) every positional is a command; use
 // --host to name a host explicitly in that case.
-func (c *CLI) cmdRun(ctx context.Context, o *common, args []string) int {
-	fs := newFlagSet("run")
-	o.register(fs)
-	var (
-		parallel, failFast, ro, quiet, bg, sinceLast, yes, raw bool
-		timeout, total, cwd, host                              string
-		maxLines, budget                                       int
-		envs                                                   stringList
-	)
-	fs.BoolVar(&parallel, "p", false, "")
-	fs.BoolVar(&parallel, "parallel", false, "")
-	fs.BoolVar(&failFast, "fail-fast", false, "")
-	fs.BoolVar(&ro, "ro", false, "")
-	fs.BoolVar(&ro, "readonly", false, "")
-	fs.StringVar(&timeout, "t", "", "")
-	fs.StringVar(&timeout, "timeout", "", "")
-	fs.StringVar(&total, "total-timeout", "", "")
-	fs.StringVar(&cwd, "cwd", "", "")
-	fs.StringVar(&host, "host", "", "")
-	fs.BoolVar(&quiet, "quiet", false, "")
-	fs.BoolVar(&bg, "bg", false, "")
-	fs.BoolVar(&sinceLast, "since-last", false, "")
-	fs.BoolVar(&raw, "raw", false, "")
-	fs.BoolVar(&yes, "yes", false, "")
-	fs.BoolVar(&yes, "y", false, "")
-	fs.IntVar(&maxLines, "max-lines", 0, "")
-	fs.IntVar(&budget, "budget", 0, "")
-	fs.Var(&envs, "env", "")
-	pos, code, ok := c.parse("run", fs, args)
-	if !ok {
-		return code
+func (c *CLI) runCmd() *cli.Command {
+	cmd := c.newCmd("run", "run commands on a host or in a session",
+		"<host> 'cmd'... | -s <sid> 'cmd'...", []cli.Flag{
+			strFlag("host", "host name (alternative to the first positional)"),
+			boolFlag("parallel", "run the commands concurrently", "p"),
+			boolFlag("fail-fast", "stop at the first failing command"),
+			boolFlag("ro", "run under the readonly policy", "readonly"),
+			strFlag("timeout", "per-command timeout, e.g. 30s", "t"),
+			strFlag("total-timeout", "timeout for the whole call"),
+			strFlag("cwd", "working directory for this call"),
+			envFlag("extra environment K=V (repeatable)"),
+			boolFlag("quiet", "print output only for failed commands"),
+			boolFlag("bg", "start as a background job"),
+			boolFlag("since-last", "diff against the previous run of the same command"),
+			intFlag("max-lines", "output lines per command"),
+			intFlag("budget", "output budget in tokens"),
+			boolFlag("raw", "do not post-process output"),
+			boolFlag("yes", "auto-confirm denylisted commands", "y"),
+		}, nil)
+	cmd.UsageText = "ssh-mcp run <host> 'cmd1' ['cmd2' ...] [options]\n" +
+		"ssh-mcp run -s <sid> 'cmd1' ['cmd2' ...] [options]"
+	cmd.Action = func(ctx context.Context, cmd *cli.Command) error {
+		return c.doRun(ctx, cmd, c.common(cmd))
 	}
+	return cmd
+}
 
+func (c *CLI) doRun(ctx context.Context, cmd *cli.Command, o *common) error {
+	host, pos := cmd.String("host"), cmd.Args().Slice()
 	if host == "" && o.session == "" && len(pos) > 0 {
 		host, pos = pos[0], pos[1:]
 	}
 	if host == "" && o.session == "" {
-		return c.usageErr("run", "host or -s <session> required")
+		return usageErr(cmd, "host or -s <session> required")
 	}
 	if len(pos) == 0 {
-		return c.usageErr("run", "at least one command required")
+		return usageErr(cmd, "at least one command required")
 	}
-	env, err := parseEnv(envs)
+	env, err := parseEnv(cmd.StringSlice("env"))
 	if err != nil {
-		return c.usageErr("run", "%v", err)
+		return usageErr(cmd, "%v", err)
 	}
 
 	req := core.RunRequest{
 		Host: host, Session: o.session,
-		Parallel: parallel, Timeout: timeout, TotalTimeout: total, Cwd: cwd, Env: env,
-		MaxLines: maxLines, Quiet: quiet, Readonly: ro, Background: bg, SinceLast: sinceLast,
-		BudgetTokens: budget, Raw: raw,
+		Parallel: cmd.Bool("parallel"), Timeout: cmd.String("timeout"),
+		TotalTimeout: cmd.String("total-timeout"), Cwd: cmd.String("cwd"), Env: env,
+		MaxLines: cmd.Int("max-lines"), Quiet: cmd.Bool("quiet"), Readonly: cmd.Bool("ro"),
+		Background: cmd.Bool("bg"), SinceLast: cmd.Bool("since-last"),
+		BudgetTokens: cmd.Int("budget"), Raw: cmd.Bool("raw"),
 	}
-	if failFast {
+	if cmd.Bool("fail-fast") {
 		req.OnError = core.OnErrorFailFast
 	}
 	for _, p := range pos {
@@ -77,10 +76,8 @@ func (c *CLI) cmdRun(ctx context.Context, o *common, args []string) int {
 	}
 
 	resp, err := c.call(ctx, o, "run", req)
-	for round := 0; err == nil && resp.Confirm != nil; round++ {
-		if round >= maxConfirmRounds {
-			break
-		}
+	yes := cmd.Bool("yes")
+	for round := 0; err == nil && resp.Confirm != nil && round < maxConfirmRounds; round++ {
 		cf := resp.Confirm
 		approve := yes
 		if !approve && c.terminal() {
@@ -97,7 +94,7 @@ func (c *CLI) cmdRun(ctx context.Context, o *common, args []string) int {
 		c.printResponse(o, resp)
 		fmt.Fprintf(c.Stderr, "ssh-mcp: needs confirmation (%s): %s\nre-run with --yes to proceed\n",
 			resp.Confirm.Reason, resp.Confirm.Command)
-		return ExitFail
+		return cli.Exit("", ExitFail)
 	}
 	return c.finish(o, resp, err)
 }

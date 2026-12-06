@@ -88,3 +88,16 @@ func TestServeUsageErrors(t *testing.T) {
 		t.Errorf("cert without key: %d (%s)", code, errb.String())
 	}
 }
+
+func TestServeHelpAndDispatchFromCLI(t *testing.T) {
+	var out, errb bytes.Buffer
+	cli := newCLI(strings.NewReader(""), &out, &errb)
+	cli.Getenv = func(string) string { return "" }
+	if code := cli.Run(context.Background(), []string{"serve", "--help"}); code != client.ExitOK || !strings.Contains(errb.String(), "--detach") {
+		t.Errorf("serve --help: code %d stderr %q", code, errb.String())
+	}
+	errb.Reset()
+	if code := cli.Run(context.Background(), []string{"serve", "--bogus"}); code != client.ExitUsage {
+		t.Errorf("serve --bogus: code %d", code)
+	}
+}

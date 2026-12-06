@@ -6,266 +6,265 @@ import (
 	"slices"
 
 	"github.com/NikitosnikN/ssh-mcp/internal/core"
+	"github.com/urfave/cli/v3"
 )
 
-// cmdOut: ssh-mcp out <id> [--grep re] [-C n] [--lines a-b] [--jq expr] [--stream s]
-func (c *CLI) cmdOut(ctx context.Context, o *common, args []string) int {
-	fs := newFlagSet("out")
-	o.register(fs)
-	var req core.OutputRequest
-	fs.StringVar(&req.Grep, "grep", "", "")
-	fs.IntVar(&req.Context, "C", 0, "")
-	fs.StringVar(&req.Lines, "lines", "", "")
-	fs.StringVar(&req.JQ, "jq", "", "")
-	fs.StringVar(&req.Stream, "stream", "", "")
-	pos, code, ok := c.parse("out", fs, args)
-	if !ok {
-		return code
+func (c *CLI) outCmd() *cli.Command {
+	cmd := c.newCmd("out", "read, grep or jq a stored command output", "<id>", []cli.Flag{
+		strFlag("grep", "keep lines matching this regexp"),
+		intFlag("C", "context lines around grep matches"),
+		strFlag("lines", "line range, e.g. 10-20"),
+		strFlag("jq", "jq expression over JSON output"),
+		strFlag("stream", "stdout, stderr or both"),
+	}, nil)
+	cmd.Action = func(ctx context.Context, cmd *cli.Command) error {
+		o := c.common(cmd)
+		if cmd.NArg() != 1 {
+			return usageErr(cmd, "exactly one output id required")
+		}
+		req := core.OutputRequest{
+			ID: cmd.Args().First(), Grep: cmd.String("grep"), Context: cmd.Int("C"),
+			Lines: cmd.String("lines"), JQ: cmd.String("jq"), Stream: cmd.String("stream"),
+		}
+		resp, err := c.call(ctx, o, "output", req)
+		return c.finish(o, resp, err)
 	}
-	if len(pos) != 1 {
-		return c.usageErr("out", "exactly one output id required")
-	}
-	req.ID = pos[0]
-	resp, err := c.call(ctx, o, "output", req)
-	return c.finish(o, resp, err)
+	return cmd
 }
 
-// cmdJob: ssh-mcp job <id> read|wait|kill [--timeout d]
-func (c *CLI) cmdJob(ctx context.Context, o *common, args []string) int {
-	fs := newFlagSet("job")
-	o.register(fs)
-	var timeout string
-	fs.StringVar(&timeout, "timeout", "", "")
-	fs.StringVar(&timeout, "t", "", "")
-	pos, code, ok := c.parse("job", fs, args)
-	if !ok {
-		return code
+func (c *CLI) jobCmd() *cli.Command {
+	cmd := c.newCmd("job", "read, wait for or kill a background job", "<id> read|wait|kill", []cli.Flag{
+		strFlag("timeout", "wait timeout, e.g. 30s", "t"),
+	}, nil)
+	cmd.Action = func(ctx context.Context, cmd *cli.Command) error {
+		o := c.common(cmd)
+		if cmd.NArg() != 2 {
+			return usageErr(cmd, "want <id> read|wait|kill")
+		}
+		id, action := cmd.Args().Get(0), cmd.Args().Get(1)
+		if isJobAction(id) && !isJobAction(action) { // also accept `job read <id>`
+			id, action = action, id
+		}
+		if !isJobAction(action) || action == "list" {
+			return usageErr(cmd, "unknown job action %q", action)
+		}
+		resp, err := c.call(ctx, o, "job", core.JobRequest{
+			Action: action, ID: id, Session: o.session, Timeout: cmd.String("timeout"),
+		})
+		return c.finish(o, resp, err)
 	}
-	if len(pos) != 2 {
-		return c.usageErr("job", "want <id> read|wait|kill")
-	}
-	id, action := pos[0], pos[1]
-	if isJobAction(id) && !isJobAction(action) { // also accept `job read <id>`
-		id, action = action, id
-	}
-	if !isJobAction(action) || action == "list" {
-		return c.usageErr("job", "unknown job action %q", action)
-	}
-	resp, err := c.call(ctx, o, "job", core.JobRequest{Action: action, ID: id, Session: o.session, Timeout: timeout})
-	return c.finish(o, resp, err)
+	return cmd
 }
 
 func isJobAction(s string) bool { return slices.Contains([]string{"read", "wait", "kill", "list"}, s) }
 
-// cmdJobs: ssh-mcp jobs [-s sid]
-func (c *CLI) cmdJobs(ctx context.Context, o *common, args []string) int {
-	fs := newFlagSet("jobs")
-	o.register(fs)
-	pos, code, ok := c.parse("jobs", fs, args)
-	if !ok {
-		return code
-	}
-	if len(pos) != 0 {
-		return c.usageErr("jobs", "unexpected argument %q", pos[0])
-	}
-	resp, err := c.call(ctx, o, "job", core.JobRequest{Action: "list", Session: o.session})
-	return c.finish(o, resp, err)
+func (c *CLI) jobsCmd() *cli.Command {
+	return c.newCmd("jobs", "list background jobs", "", nil,
+		func(ctx context.Context, cmd *cli.Command, o *common) error {
+			if cmd.NArg() != 0 {
+				return usageErr(cmd, "unexpected argument %q", cmd.Args().First())
+			}
+			resp, err := c.call(ctx, o, "job", core.JobRequest{Action: "list", Session: o.session})
+			return c.finish(o, resp, err)
+		})
 }
 
-// cmdOverview: ssh-mcp overview [host]
-func (c *CLI) cmdOverview(ctx context.Context, o *common, args []string) int {
-	fs := newFlagSet("overview")
-	o.register(fs)
-	pos, code, ok := c.parse("overview", fs, args)
-	if !ok {
-		return code
-	}
-	req := core.OverviewRequest{Session: o.session}
-	switch {
-	case len(pos) == 1:
-		req.Host = pos[0]
-	case len(pos) == 0 && o.session != "":
-	default:
-		return c.usageErr("overview", "want <host> (or -s <session>)")
-	}
-	resp, err := c.call(ctx, o, "overview", req)
-	return c.finish(o, resp, err)
+func (c *CLI) overviewCmd() *cli.Command {
+	return c.newCmd("overview", "summarize a host or session", "<host> | -s <sid>", nil,
+		func(ctx context.Context, cmd *cli.Command, o *common) error {
+			req := core.OverviewRequest{Session: o.session}
+			switch {
+			case cmd.NArg() == 1:
+				req.Host = cmd.Args().First()
+			case cmd.NArg() == 0 && o.session != "":
+			default:
+				return usageErr(cmd, "want <host> (or -s <session>)")
+			}
+			resp, err := c.call(ctx, o, "overview", req)
+			return c.finish(o, resp, err)
+		})
 }
 
-// cmdSessions: ssh-mcp sessions
-func (c *CLI) cmdSessions(ctx context.Context, o *common, args []string) int {
-	return c.simpleSession(ctx, o, "sessions", args, "list")
+func (c *CLI) sessionsCmd() *cli.Command {
+	return c.simpleSession("sessions", "list open sessions", "list")
 }
 
-// cmdHosts: ssh-mcp hosts
-func (c *CLI) cmdHosts(ctx context.Context, o *common, args []string) int {
-	return c.simpleSession(ctx, o, "hosts", args, "hosts")
+func (c *CLI) hostsCmd() *cli.Command {
+	return c.simpleSession("hosts", "list configured hosts", "hosts")
 }
 
-func (c *CLI) simpleSession(ctx context.Context, o *common, name string, args []string, action string) int {
-	fs := newFlagSet(name)
-	o.register(fs)
-	pos, code, ok := c.parse(name, fs, args)
-	if !ok {
-		return code
-	}
-	if len(pos) != 0 {
-		return c.usageErr(name, "unexpected argument %q", pos[0])
-	}
-	resp, err := c.call(ctx, o, "session", core.SessionRequest{Action: action})
-	return c.finish(o, resp, err)
+func (c *CLI) simpleSession(name, usage, action string) *cli.Command {
+	return c.newCmd(name, usage, "", nil,
+		func(ctx context.Context, cmd *cli.Command, o *common) error {
+			if cmd.NArg() != 0 {
+				return usageErr(cmd, "unexpected argument %q", cmd.Args().First())
+			}
+			resp, err := c.call(ctx, o, "session", core.SessionRequest{Action: action})
+			return c.finish(o, resp, err)
+		})
 }
 
-// cmdSession: ssh-mcp session open|close|set ...
-func (c *CLI) cmdSession(ctx context.Context, o *common, args []string) int {
-	fs := newFlagSet("session")
-	o.register(fs)
-	var ro, standard bool
-	var cwd string
-	var envs stringList
-	fs.BoolVar(&ro, "ro", false, "")
-	fs.BoolVar(&ro, "readonly", false, "")
-	fs.BoolVar(&standard, "standard", false, "")
-	fs.StringVar(&cwd, "cwd", "", "")
-	fs.Var(&envs, "env", "")
-	pos, code, ok := c.parse("session", fs, args)
-	if !ok {
-		return code
-	}
-	if len(pos) == 0 {
-		return c.usageErr("session", "want open|close|set")
-	}
-	if ro && standard {
-		return c.usageErr("session", "--ro and --standard are mutually exclusive")
-	}
-	mode := ""
-	switch {
-	case ro:
-		mode = core.ModeReadonly
-	case standard:
-		mode = core.ModeStandard
-	}
-	env, err := parseEnv(envs)
-	if err != nil {
-		return c.usageErr("session", "%v", err)
-	}
+func (c *CLI) sessionCmd() *cli.Command {
+	cmd := c.newCmd("session", "open, close or change a session", "open|close|set ...", []cli.Flag{
+		boolFlag("ro", "readonly policy", "readonly"),
+		boolFlag("standard", "standard policy"),
+		strFlag("cwd", "working directory"),
+		envFlag("environment K=V (repeatable)"),
+	}, nil)
+	cmd.UsageText = "ssh-mcp session open <host> [--ro]\n" +
+		"ssh-mcp session close <sid>\n" +
+		"ssh-mcp session set <sid> [--ro|--standard] [--cwd d] [--env K=V ...]"
+	cmd.Action = func(ctx context.Context, cmd *cli.Command) error {
+		o := c.common(cmd)
+		pos := cmd.Args().Slice()
+		if len(pos) == 0 {
+			return usageErr(cmd, "want open|close|set")
+		}
+		ro, standard := cmd.Bool("ro"), cmd.Bool("standard")
+		if ro && standard {
+			return usageErr(cmd, "--ro and --standard are mutually exclusive")
+		}
+		mode := ""
+		switch {
+		case ro:
+			mode = core.ModeReadonly
+		case standard:
+			mode = core.ModeStandard
+		}
+		cwd := cmd.String("cwd")
+		env, err := parseEnv(cmd.StringSlice("env"))
+		if err != nil {
+			return usageErr(cmd, "%v", err)
+		}
 
-	var req core.SessionRequest
-	switch action, rest := pos[0], pos[1:]; action {
-	case "open":
-		if len(rest) != 1 {
-			return c.usageErr("session", "open wants exactly one <host>")
+		var req core.SessionRequest
+		switch action, rest := pos[0], pos[1:]; action {
+		case "open":
+			if len(rest) != 1 {
+				return usageErr(cmd, "open wants exactly one <host>")
+			}
+			req = core.SessionRequest{Action: "open", Host: rest[0], Mode: mode, Cwd: cwd, Env: env}
+		case "close":
+			if len(rest) != 1 {
+				return usageErr(cmd, "close wants exactly one <sid>")
+			}
+			req = core.SessionRequest{Action: "close", Session: rest[0]}
+		case "set":
+			if len(rest) != 1 {
+				return usageErr(cmd, "set wants exactly one <sid>")
+			}
+			if mode == "" && cwd == "" && env == nil {
+				return usageErr(cmd, "set needs --ro/--standard, --cwd or --env")
+			}
+			req = core.SessionRequest{Action: "set", Session: rest[0], Mode: mode, Cwd: cwd, Env: env}
+		default:
+			return usageErr(cmd, "unknown action %q", action)
 		}
-		req = core.SessionRequest{Action: "open", Host: rest[0], Mode: mode, Cwd: cwd, Env: env}
-	case "close":
-		if len(rest) != 1 {
-			return c.usageErr("session", "close wants exactly one <sid>")
-		}
-		req = core.SessionRequest{Action: "close", Session: rest[0]}
-	case "set":
-		if len(rest) != 1 {
-			return c.usageErr("session", "set wants exactly one <sid>")
-		}
-		if mode == "" && cwd == "" && env == nil {
-			return c.usageErr("session", "set needs --ro/--standard, --cwd or --env")
-		}
-		req = core.SessionRequest{Action: "set", Session: rest[0], Mode: mode, Cwd: cwd, Env: env}
-	default:
-		return c.usageErr("session", "unknown action %q", action)
+		resp, err := c.call(ctx, o, "session", req)
+		return c.finish(o, resp, err)
 	}
-	resp, err := c.call(ctx, o, "session", req)
-	return c.finish(o, resp, err)
+	return cmd
 }
 
-// cmdPolicy: ssh-mcp policy check '<cmd>' [--mode m] [--sandbox] | show [category]
-func (c *CLI) cmdPolicy(ctx context.Context, o *common, args []string) int {
-	fs := newFlagSet("policy")
-	o.register(fs)
-	var req core.PolicyRequest
-	fs.StringVar(&req.Mode, "mode", "", "")
-	fs.BoolVar(&req.Sandbox, "sandbox", false, "")
-	pos, code, ok := c.parse("policy", fs, args)
-	if !ok {
-		return code
-	}
-	if len(pos) == 0 {
-		return c.usageErr("policy", "want check|show")
-	}
-	switch action, rest := pos[0], pos[1:]; action {
-	case "check":
-		if len(rest) != 1 {
-			return c.usageErr("policy", "check wants exactly one quoted command")
+func (c *CLI) policyCmd() *cli.Command {
+	cmd := c.newCmd("policy", "check a command against the policy or show the rules", "check '<cmd>' | show [category]", []cli.Flag{
+		strFlag("mode", "policy mode to evaluate (readonly|standard)"),
+		boolFlag("sandbox", "evaluate as sandboxed"),
+	}, nil)
+	cmd.UsageText = "ssh-mcp policy check '<cmd>' [--mode m] [--sandbox]\n" +
+		"ssh-mcp policy show [category]"
+	cmd.Action = func(ctx context.Context, cmd *cli.Command) error {
+		o := c.common(cmd)
+		pos := cmd.Args().Slice()
+		if len(pos) == 0 {
+			return usageErr(cmd, "want check|show")
 		}
-		req.Action, req.Cmd = "check", rest[0]
-	case "show":
-		if len(rest) > 1 {
-			return c.usageErr("policy", "show wants at most one category")
+		req := core.PolicyRequest{Mode: cmd.String("mode"), Sandbox: cmd.Bool("sandbox")}
+		switch action, rest := pos[0], pos[1:]; action {
+		case "check":
+			if len(rest) != 1 {
+				return usageErr(cmd, "check wants exactly one quoted command")
+			}
+			req.Action, req.Cmd = "check", rest[0]
+		case "show":
+			if len(rest) > 1 {
+				return usageErr(cmd, "show wants at most one category")
+			}
+			req.Action = "show"
+			if len(rest) == 1 {
+				req.Category = rest[0]
+			}
+		default:
+			return usageErr(cmd, "unknown action %q", action)
 		}
-		req.Action = "show"
-		if len(rest) == 1 {
-			req.Category = rest[0]
-		}
-	default:
-		return c.usageErr("policy", "unknown action %q", action)
+		resp, err := c.call(ctx, o, "policy", req)
+		return c.finish(o, resp, err)
 	}
-	resp, err := c.call(ctx, o, "policy", req)
-	return c.finish(o, resp, err)
+	return cmd
 }
 
-// cmdFS: ssh-mcp fs [host] read|ls|stat|write|patch ...
-func (c *CLI) cmdFS(ctx context.Context, o *common, args []string) int {
-	fs := newFlagSet("fs")
-	o.register(fs)
-	var lines, mode, oldS, newS string
-	fs.StringVar(&lines, "lines", "", "")
-	fs.StringVar(&mode, "mode", "", "")
-	fs.StringVar(&oldS, "old", "", "")
-	fs.StringVar(&newS, "new", "", "")
-	pos, code, ok := c.parse("fs", fs, args)
-	if !ok {
-		return code
+func (c *CLI) fsCmd() *cli.Command {
+	cmd := c.newCmd("fs", "read and write remote files", "[host] read|ls|stat|write|patch ...", []cli.Flag{
+		strFlag("lines", "line range for read, e.g. 1-50"),
+		strFlag("mode", "file mode for write, e.g. 0644"),
+		strFlag("old", "text to replace (patch)"),
+		strFlag("new", "replacement text (patch)"),
+	}, nil)
+	cmd.UsageText = "ssh-mcp fs <host> read <path> [--lines a-b]\n" +
+		"ssh-mcp fs <host> ls <path>\n" +
+		"ssh-mcp fs <host> stat <paths...>\n" +
+		"ssh-mcp fs <host> write <path> [--mode 0644]   (content from stdin)\n" +
+		"ssh-mcp fs <host> patch <path> --old text --new text\n" +
+		"(use -s <sid> instead of <host> inside a session)"
+	cmd.Action = func(ctx context.Context, cmd *cli.Command) error {
+		return c.doFS(ctx, cmd, c.common(cmd))
 	}
+	return cmd
+}
+
+func (c *CLI) doFS(ctx context.Context, cmd *cli.Command, o *common) error {
+	pos := cmd.Args().Slice()
 	req := core.FSRequest{Session: o.session}
 	if len(pos) > 0 && !isFSAction(pos[0]) {
 		req.Host, pos = pos[0], pos[1:]
 	}
 	if req.Host == "" && req.Session == "" {
-		return c.usageErr("fs", "host or -s <session> required")
+		return usageErr(cmd, "host or -s <session> required")
 	}
 	if len(pos) == 0 || !isFSAction(pos[0]) {
-		return c.usageErr("fs", "want read|ls|stat|write|patch")
+		return usageErr(cmd, "want read|ls|stat|write|patch")
 	}
 	req.Action, pos = pos[0], pos[1:]
 	switch req.Action {
 	case "read":
 		if len(pos) != 1 {
-			return c.usageErr("fs", "read wants one <path>")
+			return usageErr(cmd, "read wants one <path>")
 		}
-		req.Path, req.Lines = pos[0], lines
+		req.Path, req.Lines = pos[0], cmd.String("lines")
 	case "ls":
 		if len(pos) != 1 {
-			return c.usageErr("fs", "ls wants one <path>")
+			return usageErr(cmd, "ls wants one <path>")
 		}
 		req.Path = pos[0]
 	case "stat":
 		if len(pos) == 0 {
-			return c.usageErr("fs", "stat wants at least one <path>")
+			return usageErr(cmd, "stat wants at least one <path>")
 		}
 		req.Paths = pos
 	case "write":
 		if len(pos) != 1 {
-			return c.usageErr("fs", "write wants one <path>; content comes from stdin")
+			return usageErr(cmd, "write wants one <path>; content comes from stdin")
 		}
 		data, err := io.ReadAll(c.Stdin)
 		if err != nil {
-			return c.fail(err)
+			return fail(err)
 		}
-		req.Path, req.Content, req.Mode = pos[0], string(data), mode
+		req.Path, req.Content, req.Mode = pos[0], string(data), cmd.String("mode")
 	case "patch":
-		if len(pos) != 1 || oldS == "" {
-			return c.usageErr("fs", "patch wants one <path> and --old/--new")
+		if len(pos) != 1 || cmd.String("old") == "" {
+			return usageErr(cmd, "patch wants one <path> and --old/--new")
 		}
-		req.Path, req.Old, req.New = pos[0], oldS, newS
+		req.Path, req.Old, req.New = pos[0], cmd.String("old"), cmd.String("new")
 	}
 	resp, err := c.call(ctx, o, "fs", req)
 	return c.finish(o, resp, err)
