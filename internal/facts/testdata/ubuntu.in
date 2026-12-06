@@ -1,0 +1,81 @@
+@@S host
+ax52-host13
+@@S os
+"Ubuntu 24.04.5 LTS"
+@@S kernel
+6.8.0-151-generic
+@@S uptime
+1043212.55 16632901.20
+@@S load
+0.21 0.30 0.28 2/1234 99999
+@@S cpus
+16
+@@S mem
+MemTotal:       65810392 kB
+MemFree:         2000000 kB
+MemAvailable:   59000000 kB
+Buffers:          500000 kB
+Cached:         50000000 kB
+SwapTotal:       4194300 kB
+SwapFree:        4194300 kB
+@@S disk
+Filesystem     Type     1024-blocks      Used Available Capacity Mounted on
+tmpfs          tmpfs        6580000      3000   6577000       1% /run
+/dev/md2       ext4      1900000000  19000000 1800000000       1% /
+tmpfs          tmpfs       32900000         0  32900000       0% /dev/shm
+/dev/md1       ext4          1000000    200000    800000      20% /boot
+overlay        overlay    1900000000  19000000 1800000000       1% /var/lib/docker/overlay2/abc/merged
+/dev/loop0     squashfs        65000     65000         0     100% /snap/core/1
+@@S raid
+Personalities : [raid1] [raid6] [raid5] [raid4]
+md2 : active raid5 sda3[0] sdb3[1] sdc3[2]
+      3906764800 blocks super 1.2 level 5, 512k chunk [3/3] [UUU]
+      bitmap: 0/15 pages [0KB], 65536KB chunk
+
+md1 : active raid1 sda2[0] sdb2[1]
+      1046528 blocks super 1.2 [2/2] [UU]
+
+md0 : active raid1 sda1[0] sdb1[1]
+      4189184 blocks super 1.2 [2/2] [UU]
+
+unused devices: <none>
+@@S failed
+● motd-news.service loaded failed failed Message of the Day
+@@S topcpu
+ 1234 root      12.0  0.5 node
+  900 postgres   2.4  1.2 postgres
+  800 root       1.9  0.1 dockerd
+  700 root       0.5  0.0 sshd
+    1 root       0.1  0.0 systemd
+@@S topmem
+  900 postgres   2.4 15.2 postgres
+ 1234 root      12.0  4.5 node
+  800 root       1.9  1.1 dockerd
+  700 root       0.5  0.0 sshd
+    1 root       0.1  0.0 systemd
+@@S ports
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+LISTEN 0      4096         0.0.0.0:22        0.0.0.0:*     users:(("sshd",pid=700,fd=3))
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*     users:(("nginx",pid=801,fd=6),("nginx",pid=802,fd=6))
+LISTEN 0      511          0.0.0.0:443       0.0.0.0:*     users:(("nginx",pid=801,fd=7))
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*     users:(("nginx",pid=803,fd=6))
+LISTEN 0      244        127.0.0.1:5432      0.0.0.0:*     users:(("postgres",pid=900,fd=5))
+LISTEN 0      4096   127.0.0.53%lo:53        0.0.0.0:*     users:(("systemd-resolve",pid=600,fd=14))
+LISTEN 0      4096            [::]:22           [::]:*     users:(("sshd",pid=700,fd=4))
+LISTEN 0      244            [::1]:5432         [::]:*     users:(("postgres",pid=900,fd=6))
+@@S docker
+web|running|Up 2 days (healthy)
+api|running|Up 2 days (unhealthy)
+db|running|Up 3 days
+old|exited|Exited (0) 5 days ago
+@@S reboot
+yes
+@@S updates
+2 updates can be applied immediately.
+1 of these updates is a standard security update.
+@@S ntp
+NTPSynchronized=yes
+@@S errors
+kernel: something failed
+@@S bwrap
+yes

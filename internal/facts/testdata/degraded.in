@@ -1,0 +1,24 @@
+@@S host
+db-1
+@@S mem
+MemTotal:       16000000 kB
+MemAvailable:    8000000 kB
+SwapTotal:       2097148 kB
+SwapFree:        1048574 kB
+@@S raid
+Personalities : [raid1]
+md0 : active raid1 sdb1[1]
+      976630464 blocks super 1.2 [2/1] [_U]
+      [==>..................]  recovery = 12.6% (123/976) finish=95.3min speed=100000K/sec
+
+md1 : inactive sdc1[0](S)
+      1000 blocks super 1.2
+
+unused devices: <none>
+@@S docker
+a|restarting|Restarting (1) 3 seconds ago
+b|running|Up 1 hour
+@@S ntp
+NTPSynchronized=no
+@@S errors
+sshd[1]: error: maximum authentication attempts exceeded

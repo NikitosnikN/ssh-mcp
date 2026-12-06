@@ -1,0 +1,5 @@
+alpine-box Alpine Linux v3.20 6.6.32-0-lts up 1h load 1.50/0.80/0.40 cpu2
+mem 586/977M swap 0
+disk / 8.6G/9.5G 90% !
+top cpu: 1 init 0.0%, 200 sshd 0.0%
+top mem: 200 sshd 0.2%, 1 init 0.1%

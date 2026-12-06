@@ -1,0 +1,5 @@
+db-1 ntp UNSYNCED
+mem 7.6/15G swap 1/2G
+raid md0 raid1 degraded, rebuilding !, md1 inactive !
+docker 1/2 running; unhealthy: a
+err: sshd[1]: error: maximum authentication attempts exceeded

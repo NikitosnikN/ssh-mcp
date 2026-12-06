@@ -1,0 +1,38 @@
+@@S host
+alpine-box
+@@S os
+"Alpine Linux v3.20"
+@@S kernel
+6.6.32-0-lts
+@@S uptime
+5400.10 4000.00
+@@S load
+1.50 0.80 0.40 1/50 123
+@@S cpus
+2
+@@S mem
+MemTotal:        1000000 kB
+MemFree:          100000 kB
+Buffers:           50000 kB
+Cached:           250000 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+@@S disk
+Filesystem           1024-blocks    Used Available Capacity Mounted on
+/dev/vda1               10000000 9000000   1000000  90% /
+tmpfs                     500000       0    500000   0% /dev
+@@S raid
+@@S failed
+@@S topcpu
+    1 root      0.0  0.1 /sbin/init
+  200 root      0.0  0.2 /usr/sbin/sshd
+@@S topmem
+  200 root      0.0  0.2 /usr/sbin/sshd
+    1 root      0.0  0.1 /sbin/init
+@@S ports
+@@S docker
+@@S reboot
+@@S updates
+@@S ntp
+@@S errors
+@@S bwrap
