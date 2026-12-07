@@ -75,7 +75,8 @@ func newEnv(t *testing.T, tweak func(*config.Config), srvOpts ...sshtest.Option)
 	})
 	t.Cleanup(func() { _ = pool.Close() })
 	eng, err := New(cfg, WithGuard(g), WithPool(pool), WithResolve(func(alias string) (*sshpool.Target, error) {
-		return sshpool.Resolver{}.Resolve(alias, cfg.Hosts[alias])
+		h, _ := cfg.Host(alias)
+		return sshpool.Resolver{}.Resolve(alias, h)
 	}))
 	if err != nil {
 		t.Fatal(err)

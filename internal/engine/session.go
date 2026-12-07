@@ -132,7 +132,10 @@ func (e *Engine) hosts(c core.Caller) *core.Response {
 	infos := make([]hostInfo, 0, len(names))
 	lines := make([]string, 0, len(names))
 	for _, n := range names {
-		h := e.cfg.Hosts[n]
+		h, ok := e.cfg.Host(n)
+		if !ok { // removed since the listing was taken
+			continue
+		}
 		addr := h.Address
 		if addr == "" {
 			addr = "(ssh_config)"

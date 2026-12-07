@@ -78,7 +78,7 @@ func (m *Manager) Open(host string, o Opts) (*Session, error) {
 }
 
 func (m *Manager) open(host string, o Opts, isDefault bool) (*Session, error) {
-	h, ok := m.cfg.Hosts[host]
+	h, ok := m.cfg.Host(host)
 	if !ok {
 		return nil, core.Errf(core.ErrNotFound, "unknown host %q", host)
 	}
@@ -239,7 +239,8 @@ func (m *Manager) Set(id string, o Opts) (*Session, error) {
 		return nil, err
 	}
 	if o.Mode != "" {
-		if err := m.checkMode(s.Host, m.cfg.Hosts[s.Host], o.Mode); err != nil {
+		h, _ := m.cfg.Host(s.Host)
+		if err := m.checkMode(s.Host, h, o.Mode); err != nil {
 			return nil, err
 		}
 	}

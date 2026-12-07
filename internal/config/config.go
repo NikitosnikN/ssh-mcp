@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -20,9 +21,24 @@ type Config struct {
 	Policy   Policy          `yaml:"policy"`
 	HTTP     HTTP            `yaml:"http"`
 	Audit    Audit           `yaml:"audit"`
+	Agents   Agents          `yaml:"agents"`
 
 	// Path is the file the config was loaded from ("" when defaults only).
 	Path string `yaml:"-"`
+
+	// mu guards Hosts once the config is in use. Direct access to Hosts is
+	// only safe while loading or before an engine is started; afterwards use
+	// Host, HostNames, SetHost and RemoveHost. Config is always used by pointer.
+	mu sync.RWMutex
+}
+
+// Agents configures what MCP clients (agents) may change at runtime.
+type Agents struct {
+	// ManageHosts lets MCP clients add and remove hosts (off by default).
+	ManageHosts bool `yaml:"manage_hosts"`
+	// MaxMode is the max_mode ceiling written to hosts added by agents
+	// ("standard" when empty).
+	MaxMode string `yaml:"max_mode"`
 }
 
 type Defaults struct {
@@ -164,18 +180,31 @@ func (c *Config) Validate() error {
 	if !validMode(c.Defaults.Mode, false) {
 		return fmt.Errorf("defaults.mode: invalid mode %q", c.Defaults.Mode)
 	}
+	if !validMode(c.Agents.MaxMode, true) {
+		return fmt.Errorf("agents.max_mode: invalid mode %q", c.Agents.MaxMode)
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	for name, h := range c.Hosts {
-		if !validMode(h.Mode, true) {
-			return fmt.Errorf("hosts.%s.mode: invalid mode %q", name, h.Mode)
+		if err := validateHost(h); err != nil {
+			return fmt.Errorf("hosts.%s.%w", name, err)
 		}
-		if !validMode(h.MaxMode, true) {
-			return fmt.Errorf("hosts.%s.max_mode: invalid mode %q", name, h.MaxMode)
-		}
-		switch h.Readonly.Sandbox {
-		case "", "auto", "bwrap", "none":
-		default:
-			return fmt.Errorf("hosts.%s.readonly.sandbox: invalid value %q", name, h.Readonly.Sandbox)
-		}
+	}
+	return nil
+}
+
+// validateHost checks the enum fields of h. Errors start with the field name.
+func validateHost(h Host) error {
+	if !validMode(h.Mode, true) {
+		return fmt.Errorf("mode: invalid mode %q", h.Mode)
+	}
+	if !validMode(h.MaxMode, true) {
+		return fmt.Errorf("max_mode: invalid mode %q", h.MaxMode)
+	}
+	switch h.Readonly.Sandbox {
+	case "", "auto", "bwrap", "none":
+	default:
+		return fmt.Errorf("readonly.sandbox: invalid value %q", h.Readonly.Sandbox)
 	}
 	return nil
 }

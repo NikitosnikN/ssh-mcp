@@ -3,7 +3,6 @@ package engine
 import (
 	"errors"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/NikitosnikN/ssh-mcp/internal/core"
@@ -30,12 +29,11 @@ func hostAllowed(c core.Caller, host string) bool {
 // allowedHosts lists configured hosts the caller may use, sorted.
 func (e *Engine) allowedHosts(c core.Caller) []string {
 	var out []string
-	for name := range e.cfg.Hosts {
+	for _, name := range e.cfg.HostNames() { // already sorted
 		if hostAllowed(c, name) {
 			out = append(out, name)
 		}
 	}
-	sort.Strings(out)
 	return out
 }
 
@@ -51,7 +49,7 @@ func (e *Engine) pickHost(c core.Caller, host string) (string, error) {
 		}
 		return "", core.Errf(core.ErrBadRequest, "host or session required (hosts: %s)", strings.Join(hosts, ", "))
 	}
-	if _, ok := e.cfg.Hosts[host]; !ok {
+	if _, ok := e.cfg.Host(host); !ok {
 		return "", core.Errf(core.ErrNotFound, "unknown host %q", host)
 	}
 	if !hostAllowed(c, host) {

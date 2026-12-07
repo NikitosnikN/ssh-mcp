@@ -43,7 +43,8 @@ func bwrapWrap(script string) string {
 // sandbox reports whether readonly commands on sess's host run under bwrap.
 // The probe runs once per host and is cached.
 func (e *Engine) sandbox(ctx context.Context, sess *session.Session) (bool, error) {
-	setting := e.cfg.Hosts[sess.Host].Readonly.Sandbox
+	h, _ := e.cfg.Host(sess.Host)
+	setting := h.Readonly.Sandbox
 	if setting == "none" {
 		return false, nil
 	}

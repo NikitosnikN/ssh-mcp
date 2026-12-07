@@ -18,7 +18,7 @@ func trustHost(ctx context.Context, alias string) error {
 	if err != nil {
 		return err
 	}
-	h, ok := cfg.Hosts[alias]
+	h, ok := cfg.Host(alias)
 	if !ok {
 		return fmt.Errorf("unknown host %q (see `ssh-mcp hosts`)", alias)
 	}

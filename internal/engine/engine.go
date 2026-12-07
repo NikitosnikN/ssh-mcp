@@ -84,7 +84,8 @@ func New(cfg *config.Config, opts ...Option) (*Engine, error) {
 	}
 	if e.resolve == nil {
 		e.resolve = func(alias string) (*sshpool.Target, error) {
-			return sshpool.Resolve(alias, cfg.Hosts[alias])
+			h, _ := cfg.Host(alias)
+			return sshpool.Resolve(alias, h)
 		}
 	}
 	d := cfg.Defaults

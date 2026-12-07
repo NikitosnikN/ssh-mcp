@@ -87,7 +87,7 @@ func (e *Engine) hostFacts(ctx context.Context, sess *session.Session) (*facts.F
 
 // bwrapKnown reports whether readonly runs on sess's host use bwrap.
 func (e *Engine) bwrapKnown(sess *session.Session, f *facts.Facts) bool {
-	if e.cfg.Hosts[sess.Host].Readonly.Sandbox == "none" {
+	if h, _ := e.cfg.Host(sess.Host); h.Readonly.Sandbox == "none" {
 		return false
 	}
 	e.mu.Lock()
