@@ -103,7 +103,9 @@ func (s *Server) buildHandler() http.Handler {
 	// Streamable HTTP is used in its default (stateful, SSE) mode:
 	// elicitation (the confirm flow for denylisted commands) needs the
 	// server->client SSE stream, which JSONResponse/Stateless would disable.
-	srv := mcpserver.New(s.eng, mcpserver.Options{Structured: s.structured, Version: s.version})
+	srv := mcpserver.New(s.eng, mcpserver.Options{
+		Structured: s.structured, Version: s.version, ManageHosts: s.cfg.Agents.ManageHosts,
+	})
 	mcpH := http.Handler(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv },
 		&mcp.StreamableHTTPOptions{SessionTimeout: mcpSessionIdle}))
 	if s.tokens != nil {

@@ -83,6 +83,9 @@ type Host struct {
 	Mode       string       `yaml:"mode"`     // starting mode for new sessions
 	MaxMode    string       `yaml:"max_mode"` // ceiling the agent cannot exceed
 	Readonly   ReadonlyOpts `yaml:"readonly"`
+	// Origin is "agent" for hosts added by MCP clients; such hosts may be
+	// replaced or removed by agents, all others only by the operator.
+	Origin string `yaml:"origin,omitempty"`
 }
 
 type ReadonlyOpts struct {

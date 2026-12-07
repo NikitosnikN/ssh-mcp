@@ -506,6 +506,7 @@ E sshd: fatal: Unable to load host key: /etc/ssh/ssh_host_ed25519_key
 | `policy` | `check '<cmd>'` → allow/deny + reason; `show <category>` |
 | `wait` | block until conditions hold (port, tcp, http, service, file, new log line, cmd, job, process), all or any, with a timeout; replaces sleep+check loops (§5.5) |
 | `logs` | journald unit / file / docker / whole journal → templates with counts, `level`, `grep`, `since`, `since_last` cursor; raw text kept as `out:oN` (§7.11) |
+| `host` | only when `agents.manage_hosts: true`: `add` / `rm` host aliases at runtime (§9.1) |
 
 Resources (MCP): `sshmcp://hosts`, `sshmcp://sessions`, `sshmcp://output/{id}` — for clients that can pull resources without a tool call.
 
@@ -527,7 +528,11 @@ hosts:
     address: 148.251.6.51
     user: root
     identity: ~/.ssh/getblock-main     # a path; the key itself never reaches the model
+    passphrase: keyring                # for an encrypted identity: keyring | env:NAME | file:/path
     readonly: {sandbox: auto}          # auto (bwrap if it works, otherwise AST) | bwrap | none
+  legacy:
+    address: 198.51.100.7
+    password: env:LEGACY_PW            # keyring | env:NAME | file:/path; plaintext is rejected
   staging:
     ssh_config: staging                # take everything from ~/.ssh/config
   critical:
@@ -545,9 +550,23 @@ http:
   tokens_file: ~/.config/ssh-mcp/tokens   # bearer tokens, each with a list of allowed hosts and a max mode
 audit:
   file: ~/.local/state/ssh-mcp/audit.jsonl
+
+agents:
+  manage_hosts: false                  # true registers the MCP `host` tool
+  max_mode: standard                   # ceiling for mode/max_mode of agent-added hosts
 ```
 
-Host authentication: ssh-agent → `identity` → keys from ssh_config. Passwords and passphrases are not supported in v1 (the agent must not see them). Host key: strict checking against `known_hosts`; an unknown key is refused with the hint `ssh-mcp trust prod` (TOFU only via an explicit operator command).
+Host authentication: ssh-agent → `identity` → keys from ssh_config → `password` (password and keyboard-interactive). `password` and `passphrase` hold only secret *references* (`internal/secret`): `keyring` (OS keychain, service `ssh-mcp`, account `<alias>/<kind>`), `env:NAME` or `file:/path`. A plaintext value is rejected by `host add` and when the secret is resolved, so a config file written by ssh-mcp never contains secrets, and the model never sees them (the tools only ever return the reference). Host key: strict checking against `known_hosts`; an unknown key is refused with the hint `ssh-mcp trust prod` (TOFU only via an explicit operator command, or `host add --trust`).
+
+### 9.1 Runtime host management
+
+`core.Engine.Host` (`host` tool on MCP, `/api/v1/host`, `ssh-mcp host add|rm|list`) adds or removes aliases while the server runs; no restart is needed. Fields mirror the host config (`address` accepts `[user@]host[:port]`, IPv6 in brackets; explicit `user`/`port` win), plus `trust`, `replace`, `temporary`, `keep_secrets`.
+
+- **add**: validate → store inline secrets (CLI/REST only: `password_value`/`passphrase_value` go to the server keyring and the host gets `password: keyring`) → `SetHost` → resolve the target (auth must be usable) → optional `Trust` (TOFU, fingerprint returned) → `SaveHost` into the config file in place (skipped for `temporary`). Any failure rolls back the in-memory host, the keyring entries and the file. Replacing closes the host's sessions and drops its facts/bwrap-probe caches.
+- **rm**: closes all sessions on the host (every namespace), drops caches, removes it from memory and the file, and deletes its keyring secrets unless `keep_secrets`.
+- Add/rm are serialized by one engine mutex; every call is audited (`host_add`/`host_rm`, never with secrets).
+- **Callers.** Tokens restricted to `hosts` cannot add or remove hosts. `Caller.MaxMode` caps the `mode`/`max_mode` written. MCP callers (`Client == "mcp"`) additionally need `agents.manage_hosts`; inline secret values are rejected (`bad_request`); `mode` and `max_mode` are capped at `agents.max_mode` (default `standard`, so `full` is never granted unless the operator raises it), an empty `max_mode` becomes that ceiling; the host is stored with `origin: agent`, and agents may only replace or remove hosts with `origin: agent`. `origin=agent` also shows in the `hosts` listing.
+- **Secrets in transit.** CLI secret values reach the server in the HTTP request body: loopback by default, TLS for a remote server (§10).
 
 ## 10. HTTP server and multi-client
 

@@ -15,7 +15,7 @@ import (
 const maxBodyBytes = 16 << 20
 
 // CallerClientCLI is the core.Caller.Client for REST requests.
-const CallerClientCLI = "cli"
+const CallerClientCLI = core.ClientCLI
 
 type endpoint struct {
 	name string
@@ -67,6 +67,9 @@ var endpoints = []endpoint{
 	}),
 	decodeCall("logs", func(e core.Engine, ctx context.Context, c core.Caller, r core.LogsRequest) (*core.Response, error) {
 		return e.Logs(ctx, c, r)
+	}),
+	decodeCall("host", func(e core.Engine, ctx context.Context, c core.Caller, r core.HostRequest) (*core.Response, error) {
+		return e.Host(ctx, c, r)
 	}),
 }
 

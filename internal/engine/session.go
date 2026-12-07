@@ -122,6 +122,7 @@ type hostInfo struct {
 	Address string `json:"address"`
 	Mode    string `json:"mode"`
 	MaxMode string `json:"max_mode,omitempty"`
+	Origin  string `json:"origin,omitempty"`
 }
 
 func (e *Engine) hosts(c core.Caller) *core.Response {
@@ -136,26 +137,16 @@ func (e *Engine) hosts(c core.Caller) *core.Response {
 		if !ok { // removed since the listing was taken
 			continue
 		}
-		addr := h.Address
-		if addr == "" {
-			addr = "(ssh_config)"
+		in := e.hostInfoOf(n, h, false)
+		line := n + " " + in.Address + " mode=" + in.Mode
+		if in.MaxMode != "" {
+			line += " max=" + in.MaxMode
 		}
-		if h.Port != 0 {
-			addr += ":" + strconv.Itoa(h.Port)
-		}
-		if h.User != "" {
-			addr = h.User + "@" + addr
-		}
-		mode := h.Mode
-		if mode == "" {
-			mode = e.cfg.Defaults.Mode
-		}
-		line := n + " " + addr + " mode=" + mode
-		if h.MaxMode != "" {
-			line += " max=" + h.MaxMode
+		if in.Origin != "" {
+			line += " origin=" + in.Origin
 		}
 		lines = append(lines, line)
-		infos = append(infos, hostInfo{Alias: n, Address: addr, Mode: mode, MaxMode: h.MaxMode})
+		infos = append(infos, in)
 	}
 	return &core.Response{Text: strings.Join(lines, "\n"), Data: infos}
 }

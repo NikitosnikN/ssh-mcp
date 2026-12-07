@@ -28,6 +28,7 @@ type hostYAML struct {
 	Mode       string        `yaml:"mode,omitempty"`
 	MaxMode    string        `yaml:"max_mode,omitempty"`
 	Readonly   *readonlyYAML `yaml:"readonly,omitempty"`
+	Origin     string        `yaml:"origin,omitempty"`
 }
 
 type readonlyYAML struct {
@@ -39,6 +40,7 @@ func hostNode(h Host) (*yaml.Node, error) {
 		Address: h.Address, Port: h.Port, User: h.User, Identity: h.Identity,
 		Password: h.Password, Passphrase: h.Passphrase, SSHConfig: h.SSHConfig,
 		ProxyJump: h.ProxyJump, KnownHosts: h.KnownHosts, Mode: h.Mode, MaxMode: h.MaxMode,
+		Origin: h.Origin,
 	}
 	if h.Readonly.Sandbox != "" {
 		out.Readonly = &readonlyYAML{Sandbox: h.Readonly.Sandbox}

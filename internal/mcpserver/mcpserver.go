@@ -26,10 +26,12 @@ type Options struct {
 	Structured bool
 	// Version is reported in the MCP initialize result (default "dev").
 	Version string
+	// ManageHosts registers the host tool (add/remove hosts).
+	ManageHosts bool
 }
 
 // ClientName is the core.Caller.Client value for MCP requests.
-const ClientName = "mcp"
+const ClientName = core.ClientMCP
 
 // callerExtraKey is the TokenInfo.Extra key under which the HTTP layer stores
 // the authenticated core.Caller.
@@ -114,6 +116,9 @@ func New(eng core.Engine, opts Options) *mcp.Server {
 			return eng.Wait(ctx, c, in)
 		})
 	addLogsTool(h, srv, eng)
+	if opts.ManageHosts {
+		addHostTool(h, srv, eng)
+	}
 
 	srv.AddResource(&mcp.Resource{URI: uriHosts, Name: "hosts", MIMEType: "text/plain",
 		Description: "Known host aliases"}, h.readFixed(func(ctx context.Context, c core.Caller) (*core.Response, error) {

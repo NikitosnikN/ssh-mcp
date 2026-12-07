@@ -36,6 +36,9 @@ type CLI struct {
 	Getenv func(string) string
 	// IsTerminal reports whether Stdin is interactive (default: a char device).
 	IsTerminal func() bool
+	// ReadPassword reads a secret without echo when IsTerminal is true
+	// (default: term.ReadPassword on Stdin).
+	ReadPassword func() (string, error)
 	// Start launches a detached local server for baseURL (autostart hook).
 	// nil disables autostart.
 	Start func(ctx context.Context, baseURL string) error
@@ -141,6 +144,7 @@ func (c *CLI) commands() []*cli.Command {
 		c.sessionsCmd(),
 		c.sessionCmd(),
 		c.hostsCmd(),
+		c.hostCmd(),
 		c.policyCmd(),
 		c.fsCmd(),
 		c.waitCmd(),

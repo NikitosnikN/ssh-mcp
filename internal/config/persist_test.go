@@ -66,6 +66,24 @@ func TestSaveHostRoundTripKeepsComments(t *testing.T) {
 	}
 }
 
+func TestSaveHostWritesOriginAndLoadsIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	if err := SaveHost(path, "ag", Host{Address: "h", Origin: "agent", Password: "keyring"}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.Contains(string(b), "origin: agent") || !strings.Contains(string(b), "password: keyring") {
+		t.Errorf("file:\n%s", b)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := cfg.Host("ag"); h.Origin != "agent" || h.Password != "keyring" {
+		t.Errorf("loaded %+v", h)
+	}
+}
+
 func TestSaveHostOmitsEmptyFields(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "c.yaml")
 	if err := SaveHost(p, "min", Host{Address: "h"}); err != nil {

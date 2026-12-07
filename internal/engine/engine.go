@@ -30,6 +30,8 @@ type Engine struct {
 	runner *iexec.Runner
 	audit  *audit.Logger
 
+	hostMu sync.Mutex // serializes host add/rm
+
 	mu         sync.Mutex
 	owners     map[string]string // session id -> namespace (sessions opened by the engine)
 	nsDefaults map[string]string // namespace+host -> implicit session id

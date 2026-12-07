@@ -126,7 +126,12 @@ hosts:
     address: 203.0.113.10
     user: root
     identity: ~/.ssh/id_ed25519   # a path; the key never reaches the model
+    passphrase: keyring           # encrypted key: keyring | env:NAME | file:/path
     readonly: {sandbox: auto}     # auto | bwrap | none
+  legacy:
+    address: 198.51.100.7
+    user: deploy
+    password: env:LEGACY_PW       # keyring | env:NAME | file:/path — never plaintext
   staging:
     ssh_config: staging           # take address/user/key from ~/.ssh/config
   critical:
@@ -145,14 +150,59 @@ http:
 
 audit:
   file: ~/.local/state/ssh-mcp/audit.jsonl
+
+agents:
+  manage_hosts: false       # true: MCP clients get a `host` tool (add/rm hosts)
+  max_mode: standard        # ceiling for hosts added by agents (never above this)
 ```
 
-Authentication order: ssh-agent, `identity`, keys from ssh_config. Host keys
-are checked strictly against `known_hosts`; record an unknown key explicitly:
+Authentication order: ssh-agent, `identity`, keys from ssh_config, then
+`password`. Host keys are checked strictly against `known_hosts`; record an
+unknown key explicitly:
 
 ```sh
 ssh-mcp trust prod
 ```
+
+### Passwords and passphrases
+
+The config never holds plaintext secrets. `password` (and `passphrase`, for an
+encrypted `identity`) are references:
+
+| Reference | Source |
+|---|---|
+| `keyring` | OS keychain of the server machine (service `ssh-mcp`, account `<alias>/password` or `<alias>/passphrase`) |
+| `env:NAME` | environment variable of the server process |
+| `file:/path` | file contents (trailing newline trimmed; keep it `0600`) |
+
+### Managing hosts at runtime
+
+```sh
+ssh-mcp host add prod root@203.0.113.10 --identity ~/.ssh/id_ed25519 --trust
+ssh-mcp host add legacy deploy@198.51.100.7:2222 --password       # prompts (hidden), stores in the keyring
+ssh-mcp host add db 10.0.0.9 --user postgres --password-ref env:DB_PW --mode readonly
+echo "$PW" | ssh-mcp host add vm vm.local --password              # one line from a pipe
+ssh-mcp host add scratch 10.1.1.1 --temporary                     # not written to the config file
+ssh-mcp host rm legacy [--keep-secrets]
+ssh-mcp host list                                                 # same as `ssh-mcp hosts`
+```
+
+Hosts are usable immediately and saved to the config file in place (comments
+are kept). `--trust` records the host key (TOFU) and prints its fingerprint;
+verify it out of band. `--replace` overwrites an existing alias; `rm` closes
+the host's sessions and deletes its keyring secrets unless `--keep-secrets`.
+
+With `agents.manage_hosts: true` MCP clients also get a `host` tool. Agents
+are restricted: secrets only as references (`env:`/`file:`/`keyring`, never
+inline), `mode`/`max_mode` capped at `agents.max_mode` (default `standard`;
+`full` only if you raise it), hosts they add are marked `origin: agent`, and
+they cannot replace or remove hosts defined by you. Tokens restricted to
+specific `hosts` cannot manage hosts at all.
+
+> **Security note:** `--password`/`--passphrase` values travel from the CLI to
+> the server in the request body. That is loopback by default; for a remote
+> server use TLS (`http.tls_cert`/`tls_key`) and a token. The values are put
+> in the server's keyring and never logged or returned.
 
 Tokens file (YAML list), used when the server listens on a non-loopback
 address:
@@ -188,7 +238,7 @@ Generic client config:
 ```
 
 Tools: `run`, `output`, `job`, `fs`, `overview`, `session`, `policy`, `wait`,
-`logs`. Resources: `sshmcp://hosts`, `sshmcp://sessions`,
+`logs`, plus `host` when `agents.manage_hosts` is on. Resources: `sshmcp://hosts`, `sshmcp://sessions`,
 `sshmcp://output/{id}`.
 
 ### Agent skill
@@ -206,7 +256,8 @@ appear before or after positional arguments. Exit codes: `0` ok, `1` a
 command failed or was denied, `2` usage or transport error.
 
 ```sh
-ssh-mcp hosts
+ssh-mcp hosts                                    # or: ssh-mcp host list
+ssh-mcp host add prod root@203.0.113.10 --trust  # see "Managing hosts at runtime"
 ssh-mcp overview prod
 
 # batch; cwd persists in the host's default session

@@ -14,9 +14,10 @@ reach the same features through two interfaces:
   if none is running.
 
 Hosts are aliases from the operator's config (`ssh-mcp hosts` or `session
-{action: hosts}`). Use these aliases, not raw addresses. You cannot add hosts
-or trust host keys. If a host key is unknown, ask the operator to run
-`ssh-mcp trust <host>`.
+{action: hosts}`). Use these aliases, not raw addresses. If a host key is
+unknown, ask the operator to run `ssh-mcp trust <host>`. Only when the
+operator enabled `agents.manage_hosts` is there a `host` tool to add or remove
+aliases (see below); otherwise ask the operator to add the host.
 
 ## Rules of thumb
 
@@ -92,8 +93,13 @@ systemctl), and secrets are redacted. Use `raw: true` to turn this off.
 | `policy` | `action` check\|show, `cmd`, `mode`, `sandbox`, `category` |
 | `wait` | `host`/`session`, `for`: list of `{port}`, `{tcp:"h:p"}`, `{http, status?, contains?}`, `{service, state?}`, `{file}`, `{log, pattern}`, `{unit, pattern}`, `{cmd, contains?}`, `{job}`, `{process}`, each optionally with `absent`; `any`, `timeout` (60s default, 15m max), `interval` |
 | `logs` | one of `unit`, `file`, `docker`, `journal`; `since` (`10m`, `2h`, `boot`), `level` (debug…crit), `grep` (ERE), `lines` (2000 default), `since_last` (new lines only), `raw`, `max_templates`, `sort` (severity\|count\|time), `budget_tokens` |
+| `host` | only if enabled: `action` add\|rm, `alias`, `address` (`[user@]host[:port]`), `user`, `port`, `identity` (key path on the server), `password`/`passphrase` (**references only**: `env:NAME`, `file:/path`, `keyring`; never the secret itself), `proxy_jump`, `ssh_config`, `known_hosts`, `mode`/`max_mode` (capped by the operator), `trust` (record host key), `replace`, `temporary`, `keep_secrets` (rm) |
 
 Resources: `sshmcp://hosts`, `sshmcp://sessions`, `sshmcp://output/{id}`.
+
+`host add` validates that authentication can work and rolls back on failure.
+You can only replace or remove hosts you added yourself (`origin=agent` in the
+hosts list). Verify a host key with the operator before using `trust`.
 
 If you pass `host` without `session`, the call uses that host's default
 session. Open an explicit session when you need a separate cwd, env or mode.
@@ -115,7 +121,11 @@ Exit codes: `0` ok, `1` a command failed or was denied, `2` usage or transport
 error.
 
 ```sh
-ssh-mcp hosts
+ssh-mcp hosts                                  # = ssh-mcp host list
+ssh-mcp host add prod root@1.2.3.4:22 --identity ~/.ssh/id_ed25519 --trust
+ssh-mcp host add vm vm.local --password       # hidden prompt; stored in the server keyring
+ssh-mcp host add db 10.0.0.9 --password-ref env:DB_PW --mode readonly [--temporary] [--replace]
+ssh-mcp host rm vm [--keep-secrets]
 ssh-mcp overview prod
 
 ssh-mcp run prod 'cd /srv/app' 'git status -s' 'ls'        # sequential, cwd persists

@@ -29,7 +29,7 @@ cmd/ssh-mcp ──► client (CLI, HTTP client) ──HTTP──► server ─�
 ```
 
 `core.Engine` (`internal/core`) is the single contract: one method per tool
-(`Run, Output, Job, FS, Overview, Session, Policy, Wait, Logs`), each taking
+(`Run, Output, Job, FS, Overview, Session, Policy, Wait, Logs, Host`), each taking
 `(ctx, core.Caller, <Tool>Request)` and returning `*core.Response{Text, Data,
 IsError, Failed, Confirm}`. The MCP tools, the REST endpoints
 (`/api/v1/<tool>`) and the CLI commands are thin adapters over it — a new
@@ -74,6 +74,12 @@ in `mcpserver`, `server/rest.go` and `client`.
 - **Modes**: `full` is never reachable by the agent — only via config
   (`mode`/`max_mode`). Token `max_mode` and host `max_mode` are ceilings.
 - **Sensitive paths** are denied in `standard` and `readonly`.
+- **Host management** (`engine/hosts*.go`): MCP callers (`core.ClientMCP`)
+  need `agents.manage_hosts`, can only pass secret *references*, get modes
+  capped at `agents.max_mode` and `origin: agent`, and cannot touch
+  operator-defined hosts. Secret values exist only on CLI/REST
+  (`password_value`), go straight to the keyring and are never logged. Every
+  add/rm rolls back memory, keyring and file on failure.
 - Session ids are random (`s` + 6 chars); local dirs are
   `<storage.dir>/ssh-mcp-<sid>/` with an `.owner` file — never delete dirs
   owned by a live process.
