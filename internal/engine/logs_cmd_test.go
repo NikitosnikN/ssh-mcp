@@ -21,7 +21,7 @@ func TestPlanLogsDefaultsAndSince(t *testing.T) {
 	tests := []struct {
 		since, kind, want string
 	}{
-		{"", "unit", ""}, {"10m", "unit", "10m"}, {"2H", "unit", "2h"}, {"1d", "journal", "24h"},
+		{"", "unit", ""}, {"10m", "unit", "10m"}, {"2H", "unit", "2h"}, {"1d", "journal", "24h"}, {"-1h", "unit", "1h"},
 		{"2w", "journal", "336h"}, {"90s", "docker", "90s"}, {"boot", "journal", "boot"},
 		{"2026-12-06", "journal", "2026-12-06"}, {"2026-12-06T14:00:00Z", "docker", "2026-12-06T14:00:00Z"},
 		{"30 min", "unit", "30m"},

@@ -129,11 +129,13 @@ func (e *Engine) confirmResponse(key string, h output.Header, cmds []core.Cmd, d
 	}
 }
 
+// cmdShown is the command line the user confirms. The guard's Cmd is only
+// the offending command name, which says too little on its own.
 func cmdShown(d GuardDecision, cm core.Cmd) string {
-	if d.Cmd != "" {
-		return d.Cmd
+	if cm.Cmd != "" || d.Cmd == "" {
+		return cm.Cmd
 	}
-	return cm.Cmd
+	return d.Cmd
 }
 
 // describe renders a decision as "reason (suggestion)".

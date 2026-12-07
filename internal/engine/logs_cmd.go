@@ -44,7 +44,7 @@ func (p *logPlan) label() string {
 }
 
 var (
-	reSinceRel = regexp.MustCompile(`^(\d+)\s*(s|sec|m|min|h|hr|d|day|days|w)$`)
+	reSinceRel = regexp.MustCompile(`^-?(\d+)\s*(s|sec|m|min|h|hr|d|day|days|w)$`)
 	reSinceAbs = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$`)
 )
 
