@@ -1,4 +1,4 @@
-.PHONY: build test race fuzz lint e2e
+.PHONY: build test race fuzz lint e2e live
 
 GO ?= go
 
@@ -22,3 +22,7 @@ lint:
 # Needs docker; builds an ubuntu sshd image and drives the real binary.
 e2e:
 	$(GO) test -tags e2e -count=1 -v ./test/e2e/...
+
+# Real host: SSH_MCP_LIVE_HOST=user@addr SSH_MCP_LIVE_KEY=~/.ssh/key make live
+live:
+	$(GO) test -tags live -count=1 -v ./internal/livetest/...

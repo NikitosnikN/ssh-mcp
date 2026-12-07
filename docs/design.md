@@ -1,6 +1,6 @@
-# ssh-mcp — Proposal
+# ssh-mcp — Design
 
-> Status: **Draft v3** · Date: 2026-12-06 · Implementation: Go 1.27 · Repository: separate, `ssh-mcp`
+> Status: **implemented (v1)** · Originally the project proposal (Draft v3, 2026-12-06) · Go 1.27 · `github.com/NikitosnikN/ssh-mcp`
 >
 > Decisions on the open questions from v1 are recorded in §14.
 
@@ -595,5 +595,6 @@ An MVP that is already pleasant to use: **M0–M3** (+ `overview` from M4).
 
 ### Remaining open questions
 
-1. CLI authentication to a local server on `127.0.0.1`: no token (as currently proposed), or always a token from a `0600` file?
-2. Where to host the repo: personal GitLab (`belikewater/blw-tools`, like `compress-video`) or GitHub?
+1. CLI authentication to a local server on `127.0.0.1`: no token (current behaviour), or always a token from a `0600` file?
+
+The repository is hosted on GitHub (`github.com/NikitosnikN/ssh-mcp`).

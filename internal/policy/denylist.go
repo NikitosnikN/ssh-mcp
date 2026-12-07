@@ -6,7 +6,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-// Standard-mode denylist (PROPOSAL §6.5). Destructive commands are not
+// Standard-mode denylist (docs/design.md §6.5). Destructive commands are not
 // denied but need confirmation: the verdict is Confirm. The walker looks at
 // every simple command of the AST (pipelines, lists, subshells, command
 // substitutions, bash -c strings, wrappers such as sudo/env/xargs) and at

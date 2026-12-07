@@ -1,0 +1,240 @@
+# ssh-mcp
+
+Long-lived SSH sessions for AI agents. One Go binary that runs as an
+**MCP server over HTTP** (`/mcp`) and as a **CLI** that talks to the same
+server (`/api/v1`). Two interfaces, one engine.
+
+Instead of a fresh `ssh host '…'` per question, the agent keeps a session
+open: the connection, working directory and environment survive between
+calls, commands run in batches, output is shaped before it reaches the model,
+and a policy layer decides what may run.
+
+```
+agent ──MCP/HTTP──┐
+                  ├─► ssh-mcp serve ──► pool of SSH connections ──► host
+you / scripts ─CLI┘      (sessions, policy, output store, audit)
+```
+
+## Features
+
+- **Sessions.** One SSH connection per `user@host:port`, multiplexed channels,
+  keepalive, transparent reconnect. A session tracks `cwd` and `env`; `cd` in
+  one call is still in effect in the next one.
+- **Batches.** Many commands per call, sequentially or in parallel, with
+  `fail_fast` or `continue`, per-command and total timeouts. The whole batch
+  is checked by the policy before anything runs. Timeouts kill the remote
+  process group (also for root, where OpenSSH ignores signal requests).
+- **Background jobs.** `--bg` starts a detached job; read its output
+  incrementally, wait for it, or kill it.
+- **Modes and policy.**
+  - `standard` (default): everything runs, except a denylist of destructive
+    commands (`rm -rf /`, `mkfs`, `dd of=/dev/…`, `reboot`, `iptables -F`,
+    `git push --force`, …) that require confirmation (MCP elicitation, a
+    one-time `confirm_token`, or `--yes` in the CLI).
+  - `readonly`: chosen by the agent per session or per call. Commands are
+    parsed (mvdan/sh AST) and matched against a large allowlist of read-only
+    commands (files/text, system, services/logs, network incl. `curl`,
+    packages, docker/kubectl/helm, disks, git, tools). If `bwrap` works on the
+    host, readonly commands additionally run in a read-only bubblewrap
+    sandbox.
+  - `full`: no checks; only grantable through config (`max_mode`).
+  - Sensitive paths (`/etc/shadow`, private keys, …) are denied in all modes
+    except `full`.
+- **Token economy.** Compact text results, ANSI/progress stripping, duplicate
+  line folding, head+tail truncation, secret redaction, compactors for `ss`,
+  `docker ps`, `ps`, `df`, `systemctl status`; `expect` + `quiet` assertions
+  (`20/20 ok`), `since_last` diffs, token budgets. Full output is kept on the
+  server and can be sliced later (`out o12 --grep … --lines …`).
+- **`overview`.** A ~10-line host health snapshot (OS, load, memory, disks,
+  RAID, listening ports, failed units, top processes, pending updates, recent
+  errors).
+- **`logs`.** journald units, files, docker containers or the whole journal,
+  clustered into templates with counts (`×312 W sshd: Connection reset by
+  <IP> port <NUM> [preauth]`), level/grep/since filters and a "new since last
+  call" cursor.
+- **`wait`.** Block server-side until conditions hold: port, tcp, http
+  status/body, service state, file, new log line, command, job, process.
+- **`fs`.** SFTP read with line ranges, `ls`, `stat`, atomic `write`, exact
+  `patch`.
+- **HTTP server.** Loopback by default; TLS + bearer tokens with namespaces,
+  allowed hosts and a max mode per token; `/healthz`, `/metrics`.
+- **Audit.** One JSONL record per command with policy decision, exit,
+  duration and raw/shaped byte counts.
+
+## Install
+
+```sh
+go install github.com/NikitosnikN/ssh-mcp/cmd/ssh-mcp@latest
+# or
+make build   # → bin/ssh-mcp
+```
+
+Requires Go 1.27+. Remote hosts need a POSIX shell; `bwrap` is optional.
+
+## Configure
+
+`~/.config/ssh-mcp/config.yaml` (override with `--config` or `$SSH_MCP_CONFIG`):
+
+```yaml
+defaults:
+  mode: standard            # starting mode of new sessions
+  idle_ttl: 30m             # idle sessions are closed and their outputs removed
+  storage: {dir: /tmp, max_size: 1GiB, inline_max: 64KiB}
+  output: {max_lines: 60, max_bytes: 8KiB, max_total: 24KiB}
+  max_parallel: 8
+  command_timeout: 60s
+
+hosts:
+  prod:
+    address: 203.0.113.10
+    user: root
+    identity: ~/.ssh/id_ed25519   # a path; the key never reaches the model
+    readonly: {sandbox: auto}     # auto | bwrap | none
+  staging:
+    ssh_config: staging           # take address/user/key from ~/.ssh/config
+  critical:
+    address: 10.0.0.5
+    mode: readonly
+    max_mode: readonly            # the agent cannot leave readonly
+
+policy:
+  extra_allow:
+    - {cmd: clickhouse-client, require: ["--readonly=1"]}
+  deny_paths: ["/srv/secrets/**"]
+
+http:
+  listen: 127.0.0.1:7422
+  # tls_cert, tls_key, tokens_file — required for non-loopback listen
+
+audit:
+  file: ~/.local/state/ssh-mcp/audit.jsonl
+```
+
+Authentication order: ssh-agent, `identity`, keys from ssh_config. Host keys
+are checked strictly against `known_hosts`; record an unknown key explicitly:
+
+```sh
+ssh-mcp trust prod
+```
+
+Tokens file (YAML list), used when the server listens on a non-loopback
+address:
+
+```yaml
+- {token: "…", namespace: agent1, hosts: [prod], max_mode: readonly}
+```
+
+## Run the server
+
+```sh
+ssh-mcp serve                 # foreground
+ssh-mcp serve --detach        # background, logs to ~/.local/state/ssh-mcp/server.log
+```
+
+The CLI starts a local server automatically when none is running
+(disable with `--no-autostart` or `SSH_MCP_NO_AUTOSTART=1`).
+
+### Connect an MCP client
+
+The MCP endpoint is `http://127.0.0.1:7422/mcp` (Streamable HTTP).
+
+Claude Code:
+
+```sh
+claude mcp add --transport http ssh-mcp http://127.0.0.1:7422/mcp
+```
+
+Generic client config:
+
+```json
+{ "mcpServers": { "ssh-mcp": { "type": "http", "url": "http://127.0.0.1:7422/mcp" } } }
+```
+
+Tools: `run`, `output`, `job`, `fs`, `overview`, `session`, `policy`, `wait`,
+`logs`. Resources: `sshmcp://hosts`, `sshmcp://sessions`,
+`sshmcp://output/{id}`.
+
+## CLI
+
+Global flags: `--url` (`$SSH_MCP_URL`), `--token` (`$SSH_MCP_TOKEN`),
+`--session/-s` (`$SSH_MCP_SESSION`), `--json`, `--no-autostart`. Flags may
+appear before or after positional arguments. Exit codes: `0` ok, `1` a
+command failed or was denied, `2` usage or transport error.
+
+```sh
+ssh-mcp hosts
+ssh-mcp overview prod
+
+# batch; cwd persists in the host's default session
+ssh-mcp run prod 'cd /var/log' 'ls -la' 'df -h /'
+ssh-mcp run prod -p 'systemctl is-active nginx' 'ss -tlnp' 'docker ps'
+ssh-mcp run prod --ro 'journalctl -u nginx -n 50'
+ssh-mcp run prod 'rm -rf /srv/old' --yes        # confirm a denylisted command
+
+# explicit sessions
+ssh-mcp session open prod --ro                  # → opened s3k7qa2 prod readonly
+ssh-mcp run -s s3k7qa2 'cat /etc/os-release'
+ssh-mcp session set s3k7qa2 --standard --cwd /srv/app --env RAILS_ENV=production
+ssh-mcp sessions
+ssh-mcp session close s3k7qa2
+
+# stored output
+ssh-mcp out o12 --grep 'error' -C 2
+ssh-mcp out o12 --lines 100-160
+
+# background jobs
+ssh-mcp run prod --bg 'apt-get update'
+ssh-mcp jobs
+ssh-mcp job j1 read
+ssh-mcp job j1 wait -t 5m
+
+# logs, wait, files
+ssh-mcp logs prod --unit nginx --since 1h --level warn
+ssh-mcp logs prod --file /var/log/nginx/access.log --new
+ssh-mcp wait prod --port 8080 --http http://127.0.0.1:8080/health --status 200 --timeout 2m
+ssh-mcp fs prod read /etc/nginx/nginx.conf --lines 1-40
+ssh-mcp fs prod patch /etc/nginx/nginx.conf --old 'worker_processes 1;' --new 'worker_processes auto;'
+echo 'hello' | ssh-mcp fs prod write /srv/app/NOTE --mode 0644
+
+# policy
+ssh-mcp policy check 'find / -name "*.log" -delete' --mode readonly
+ssh-mcp policy show network
+```
+
+Example result:
+
+```
+prod s3k7qa2 cwd=/var/log [~tok 106]
+[1 cd /var/log] ok
+[2 systemctl is-active nginx] ok
+active
+[3 ss -tlnp] ok
+local process
+0.0.0.0:22 sshd
+0.0.0.0:80 nginx×5
+0.0.0.0:443 nginx×5
+[4 false] exit=1
+```
+
+## Storage and cleanup
+
+- Local: `<storage.dir>/ssh-mcp-<sid>/` holds stored outputs; deleted when
+  the session closes or idles out, capped globally at `max_size` (oldest
+  outputs are evicted first). Stale directories of dead servers are removed
+  on startup.
+- Remote: `/tmp/ssh-mcp-<sid>/` only for background jobs in `standard` mode;
+  removed on session close, stale ones after 24h.
+
+## Development
+
+```sh
+make test     # unit + integration tests (in-process SSH server emulator)
+make race     # vet + race detector
+make fuzz     # FUZZTIME=2m make fuzz
+make lint     # golangci-lint
+make e2e      # docker: ubuntu sshd + bwrap, drives the real binary
+SSH_MCP_E2E_POLICY=1 make e2e   # include readonly policy cases
+```
+
+See [AGENTS.md](AGENTS.md) for the code map and conventions, and
+[docs/design.md](docs/design.md) for the full design.
