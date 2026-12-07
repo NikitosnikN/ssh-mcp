@@ -37,7 +37,7 @@ func (c *CLI) globalFlags() []cli.Flag {
 		&cli.StringFlag{Name: "session", Aliases: []string{"s"}, Usage: "session id", Sources: c.envChain("SSH_MCP_SESSION")},
 		&cli.BoolFlag{Name: "json", Usage: "print the full JSON response"},
 		&cli.BoolFlag{Name: "no-autostart", Usage: "do not start a local server when none is running (or SSH_MCP_NO_AUTOSTART=1)"},
-		&cli.BoolFlag{Name: "version", Hidden: true, Local: true},
+		&cli.BoolFlag{Name: "version", Aliases: []string{"v"}, Usage: "print the version and exit", Local: true},
 	}
 }
 

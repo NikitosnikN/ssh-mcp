@@ -22,8 +22,12 @@ import (
 	"github.com/NikitosnikN/ssh-mcp/internal/server"
 )
 
-// version is overridden at build time: -ldflags "-X main.version=v0.1.0".
-var version = "dev"
+// version and commit are set at release build time:
+// -ldflags "-X main.version=v1.0.0 -X main.commit=abc1234".
+var (
+	version = "dev"
+	commit  = ""
+)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -37,7 +41,7 @@ func main() {
 func newCLI(stdin io.Reader, stdout, stderr io.Writer) *client.CLI {
 	return &client.CLI{
 		Stdin: stdin, Stdout: stdout, Stderr: stderr,
-		Version: version,
+		Version: versionString(),
 		Serve:   func(ctx context.Context, args []string) int { return serve(ctx, args, stderr) },
 		Start:   autostart,
 	}
@@ -142,7 +146,7 @@ func runServe(ctx context.Context, args []string, f serveFlags, stderr io.Writer
 	}
 	defer eng.Close()
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	srv, err := server.New(cfg, eng, server.WithVersion(version), server.WithStructured(f.structured), server.WithLogger(logger))
+	srv, err := server.New(cfg, eng, server.WithVersion(resolvedVersion()), server.WithStructured(f.structured), server.WithLogger(logger))
 	if err != nil {
 		fmt.Fprintf(stderr, "ssh-mcp: %v\n", err)
 		return client.ExitUsage

@@ -1,4 +1,5 @@
 bin/
+dist/
 /ssh-mcp
 *.test
 coverage.out

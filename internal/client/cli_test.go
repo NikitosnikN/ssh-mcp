@@ -424,8 +424,10 @@ func TestTrustStub(t *testing.T) {
 }
 
 func TestVersionHelpServe(t *testing.T) {
-	if r := runCLI(t, nil, nil, "", "version"); r.out != "ssh-mcp 9.9\n" || r.code != 0 {
-		t.Errorf("version: %+v", r)
+	for _, args := range [][]string{{"version"}, {"--version"}, {"-v"}} {
+		if r := runCLI(t, nil, nil, "", args...); r.out != "ssh-mcp 9.9\n" || r.code != 0 {
+			t.Errorf("%v: %+v", args, r)
+		}
 	}
 	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}} {
 		if r := runCLI(t, nil, nil, "", args...); r.code != 0 || !strings.Contains(r.out, "COMMANDS:") {

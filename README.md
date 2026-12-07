@@ -83,13 +83,30 @@ server:
 
 ## Install
 
+Prebuilt binaries for linux, macOS and FreeBSD (amd64/arm64) are attached to every
+[GitHub release](https://github.com/NikitosnikN/ssh-mcp/releases), together with a
+`SHA256SUMS` file and a signed build provenance attestation:
+
+```sh
+V=1.0.0; OS=linux; ARCH=amd64   # or darwin / arm64, freebsd
+base=https://github.com/NikitosnikN/ssh-mcp/releases/download/v$V
+curl -fLO "$base/ssh-mcp_${V}_${OS}_${ARCH}.tar.gz" -fLO "$base/SHA256SUMS"
+sha256sum -c SHA256SUMS --ignore-missing     # macOS: shasum -a 256 -c ...
+gh attestation verify "ssh-mcp_${V}_${OS}_${ARCH}.tar.gz" --repo NikitosnikN/ssh-mcp   # optional
+tar -xzf "ssh-mcp_${V}_${OS}_${ARCH}.tar.gz"
+install "ssh-mcp_${V}_${OS}_${ARCH}/ssh-mcp" ~/.local/bin/
+ssh-mcp --version
+```
+
+From source (Go 1.27+):
+
 ```sh
 go install github.com/NikitosnikN/ssh-mcp/cmd/ssh-mcp@latest
 # or
 make build   # → bin/ssh-mcp
 ```
 
-Requires Go 1.27+. Remote hosts need a POSIX shell; `bwrap` is optional.
+Remote hosts need a POSIX shell; `bwrap` is optional.
 
 ## Configure
 

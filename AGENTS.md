@@ -111,3 +111,12 @@ the diff before committing.
 ## Commits
 
 Do not commit or push unless asked. Messages: short imperative summary line.
+
+## Releases
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: tests, then
+`scripts/dist.sh` builds static binaries (linux/darwin amd64+arm64,
+freebsd/amd64) with `-X main.version=<tag> -X main.commit=<sha>`, writes
+`SHA256SUMS`, attests build provenance and creates the GitHub release.
+`make dist` reproduces the archives locally. Tags with `-` (e.g. `v1.1.0-rc1`)
+become prereleases. `ssh-mcp --version` prints `ssh-mcp <version> (<commit>, <go>, <os/arch>)`.

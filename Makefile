@@ -1,9 +1,14 @@
-.PHONY: build test race fuzz lint e2e live
+.PHONY: build dist test race fuzz lint e2e live
 
 GO ?= go
+VERSION ?= $(shell git describe --tags --always --dirty)
 
 build:
-	$(GO) build -o bin/ssh-mcp ./cmd/ssh-mcp
+	$(GO) build -ldflags "-X main.version=$(VERSION)" -o bin/ssh-mcp ./cmd/ssh-mcp
+
+# Release archives + SHA256SUMS in dist/ (what the Release workflow publishes).
+dist:
+	VERSION=$(VERSION) ./scripts/dist.sh
 
 test:
 	$(GO) test -count=1 ./...
