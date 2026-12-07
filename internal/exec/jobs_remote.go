@@ -31,7 +31,10 @@ func (m *Jobs) execOut(ctx context.Context, sess *session.Session, cmd string) (
 // with output files below $RT/jobs and the exit status captured in jN.rc.
 func (m *Jobs) startRemote(ctx context.Context, j *Job, script string) error {
 	rt, base := m.paths(j)
-	inner := "(\n" + script + "\n)\necho $? > " + session.Quote(base+".rc.tmp") +
+	// The job writes its own pid once it runs detached; the launcher waits
+	// for that so closing the channel can never catch it half-started.
+	pid := session.Quote(base + ".pid")
+	inner := "echo $$ > " + pid + "\n(\n" + script + "\n)\necho $? > " + session.Quote(base+".rc.tmp") +
 		"\nmv " + session.Quote(base+".rc.tmp") + " " + session.Quote(base+".rc")
 	var sb strings.Builder
 	sb.WriteString("RT=" + session.Quote(rt) + "\n")
@@ -45,7 +48,8 @@ func (m *Jobs) startRemote(ctx context.Context, j *Job, script string) error {
 	sb.WriteString("if command -v setsid >/dev/null 2>&1; then S=setsid; else S=; set -m; fi\n")
 	fmt.Fprintf(&sb, "$S nohup bash -c %s </dev/null >%s 2>%s &\n",
 		session.Quote(inner), session.Quote(base+".out"), session.Quote(base+".err"))
-	sb.WriteString("echo $! > " + session.Quote(base+".pid") + "\n")
+	sb.WriteString("i=0; while [ ! -s " + pid + " ] && [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done\n")
+	sb.WriteString("[ -s " + pid + " ] || echo $! > " + pid + "\n")
 	_, se, res, err := m.execOut(ctx, j.sess, sb.String())
 	if err != nil {
 		m.undoSweep(j.Session, sweep)

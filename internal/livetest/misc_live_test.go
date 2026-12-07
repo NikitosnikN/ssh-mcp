@@ -121,7 +121,7 @@ func TestLiveReadonlyBwrap(t *testing.T) {
 		"cat /etc/hostname",
 		"echo x > "+e.tmp+"/should-fail",
 		"rm -rf "+e.tmp,
-		"echo tmp-ok > /tmp/x && cat /tmp/x",
+		`echo tmp-ok > "$TMPDIR/x" && cat "$TMPDIR/x"`,
 		"curl -sS -o /dev/null -w '%{http_code}' https://example.com || true",
 		"pwd",
 	)}, bwrapWrap)
@@ -136,8 +136,8 @@ func TestLiveReadonlyBwrap(t *testing.T) {
 	if out := e.sh("test -d " + e.tmp + " && echo alive"); !strings.Contains(out, "alive") {
 		t.Fatal("scratch dir was deleted through the readonly sandbox!")
 	}
-	if strings.TrimSpace(e.sh("ls /tmp/x 2>/dev/null || echo none")) != "none" {
-		t.Errorf("sandbox /tmp leaked to host")
+	if strings.TrimSpace(e.sh("ls /dev/shm/x 2>/dev/null || echo none")) != "none" {
+		t.Errorf("sandbox $TMPDIR leaked to host")
 	}
 	if s.Cwd() != e.tmp {
 		t.Errorf("cwd tracking under bwrap: %q", s.Cwd())

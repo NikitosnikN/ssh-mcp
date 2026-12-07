@@ -317,19 +317,21 @@ The probe actually runs bwrap rather than just looking for the binary: on Ubuntu
 If the probe succeeds, every readonly command runs like this:
 
 ```bash
-bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run/user \
-      --die-with-parent --chdir "$cwd" -- bash -c '<command>'
+bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /dev/shm \
+      $([ -d /run/user ] && echo --tmpfs /run/user) \
+      --setenv TMPDIR /dev/shm --die-with-parent -- bash -c '<cd + command>'
 ```
 
 - The entire filesystem is mounted read-only at the kernel level. Any write (via a redirect, `sed -i`, a workaround through `$(…)`, a symlink, or an unknown utility) fails with `Read-only file system`.
-- `/tmp` is empty and ephemeral inside the sandbox, so utilities that need temp files (`sort` on large data, `git`) keep working, and nothing is left on the host.
+- `/tmp` stays visible (read-only), so files there can be inspected. Scratch space is a private, throwaway `/dev/shm` exported as `$TMPDIR`, so utilities that need temp files (`sort` on large data, `git`) keep working and nothing is left on the host.
+- `/run/user` (user runtime sockets) is hidden behind a tmpfs when it exists; bwrap cannot create mount points on the read-only root, so it is skipped otherwise.
 - Networking is not disabled: `curl`, `dig`, `ping` must work.
 
 #### Layer 2 — AST + allowlist (always)
 
 Syntax parsing and the allowlist (§6.2–6.3) **always** apply, with or without bwrap. bwrap protects only the filesystem; it does not stop actions via sockets and signals: `systemctl stop`, `docker rm`, `kill`, `kubectl delete`, `iptables -F`, `curl -X DELETE` against a local API. Only the allowlist blocks those.
 
-When bwrap is active, file-write checks become redundant, so the policy is relaxed: `>` redirects and flags such as `sort -o` or `curl -o` are allowed (the kernel will refuse the write anyway, and `/tmp` is writable). Subcommand rules (`systemctl`, `docker`, `ip`, `kubectl`) apply as usual.
+When bwrap is active, file-write checks become redundant, so the policy is relaxed: `>` redirects and flags such as `sort -o` or `curl -o` are allowed (the kernel will refuse the write anyway, and `$TMPDIR` is writable). Subcommand rules (`systemctl`, `docker`, `ip`, `kubectl`) apply as usual.
 
 #### Without bwrap
 

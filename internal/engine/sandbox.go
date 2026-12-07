@@ -28,9 +28,16 @@ const (
 // bwrapWrap runs a prepared script inside the read-only sandbox. The script
 // carries its own cd/export preamble, so the directory change happens inside
 // the sandbox, after the mounts exist.
+//
+// The whole filesystem, /tmp included, stays visible read-only so readonly
+// sessions can inspect files there. Scratch space is the private /dev/shm of
+// the sandbox's own /dev, exported as TMPDIR. /run/user (user runtime
+// sockets) is hidden only where it exists: bwrap cannot create a mount point
+// on the read-only root.
 func bwrapWrap(script string) string {
-	return "bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run/user" +
-		" --die-with-parent -- bash -c " + session.Quote(script)
+	return "bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /dev/shm" +
+		" $([ -d /run/user ] && echo --tmpfs /run/user)" +
+		" --setenv TMPDIR /dev/shm --die-with-parent -- bash -c " + session.Quote(script)
 }
 
 // sandbox reports whether readonly commands on sess's host run under bwrap.

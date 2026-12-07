@@ -149,6 +149,7 @@ func notContains(t *testing.T, s, sub string) {
 
 // bwrapWrap mirrors the readonly sandbox wrapper from docs/design.md §6.4.
 func bwrapWrap(script string) string {
-	return "bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run/user " +
-		"--die-with-parent -- bash -c " + session.Quote(script)
+	return "bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /dev/shm" +
+		" $([ -d /run/user ] && echo --tmpfs /run/user)" +
+		" --setenv TMPDIR /dev/shm --die-with-parent -- bash -c " + session.Quote(script)
 }

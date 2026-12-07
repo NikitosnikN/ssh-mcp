@@ -64,8 +64,9 @@ func TestReadonlyPolicy(t *testing.T) {
 		}
 	})
 
-	// With bwrap the sandbox is a second line of defence: /tmp is a tmpfs, so
-	// a file made by a normal session is invisible to readonly commands.
+	// With bwrap the sandbox is a second line of defence: the filesystem
+	// (including /tmp) is visible but read-only, and $TMPDIR is a private
+	// tmpfs that never reaches the host.
 	t.Run("bwrap sandbox", func(t *testing.T) {
 		r := cli(t, 0, "-s", sid, "run", "true")
 		if !strings.Contains(r.stdout, "ast+bwrap") {
@@ -74,7 +75,10 @@ func TestReadonlyPolicy(t *testing.T) {
 		remote(t, "touch /tmp/e2e-sandbox-marker")
 		defer remote(t, "rm -f /tmp/e2e-sandbox-marker")
 		r = cli(t, 0, "-s", sid, "run", "ls /tmp")
-		mustNotContain(t, r.stdout, "e2e-sandbox-marker")
+		mustContain(t, r.stdout, "e2e-sandbox-marker")
+		r = cli(t, 0, "-s", sid, "run", `echo scratch > "$TMPDIR/e2e-scratch" && cat "$TMPDIR/e2e-scratch"`)
+		mustContain(t, r.stdout, "scratch")
+		mustContain(t, remote(t, "ls /dev/shm/e2e-scratch 2>/dev/null || echo none"), "none")
 	})
 
 	t.Run("policy check", func(t *testing.T) {

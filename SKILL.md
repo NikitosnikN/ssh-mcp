@@ -65,7 +65,7 @@ systemctl), and secrets are redacted. Use `raw: true` to turn this off.
 | mode | who sets it | behaviour |
 |---|---|---|
 | `standard` (default) | agent | Anything runs, except **dangerous** commands (rm -r on shallow paths, mkfs, dd to devices, reboot, stopping sshd, firewall flush, force push, prune, …), which need confirmation. Sensitive paths (`/etc/shadow`, private keys, …) are denied. |
-| `readonly` | agent (`--ro` / `readonly: true` / session mode) | Only allowlisted read commands. The shell AST is checked: no write redirects, `eval`, `source`, or `&`. If bwrap is available on the host, the filesystem is mounted read-only and `/tmp` is a throwaway tmpfs. |
+| `readonly` | agent (`--ro` / `readonly: true` / session mode) | Only allowlisted read commands. The shell AST is checked: no write redirects, `eval`, `source`, or `&`. If bwrap is available on the host, the filesystem is mounted read-only and `$TMPDIR` (`/dev/shm`) is a throwaway tmpfs. |
 | `full` | operator config only | No checks. |
 
 - If any command in a batch is denied, **the whole batch is rejected** and
@@ -189,5 +189,5 @@ apply to the closest condition flag before them.
   running when the connection dropped may or may not have completed.
 - Sessions expire after 30 minutes idle (by default). Closing a session
   deletes its stored outputs and remote temp files.
-- In readonly mode with bwrap, writes to `/tmp` succeed but disappear when the
-  command ends.
+- In readonly mode with bwrap, `/tmp` is read-only too; write scratch files to
+  `$TMPDIR` (a private `/dev/shm`), which disappears when the command ends.

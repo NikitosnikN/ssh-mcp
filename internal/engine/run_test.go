@@ -145,7 +145,7 @@ func TestRunWithFakeBwrap(t *testing.T) {
 	}
 	var wrapped bool
 	for _, c := range e.srv.Commands() {
-		if strings.HasPrefix(c, "bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run/user --die-with-parent -- bash -c ") {
+		if strings.HasPrefix(c, "bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /dev/shm ") {
 			wrapped = true
 		}
 	}
