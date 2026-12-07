@@ -9,12 +9,16 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/pkg/sftp v1.13.13
 	github.com/urfave/cli/v3 v3.14.0
+	github.com/zalando/go-keyring v0.2.6
 	golang.org/x/crypto v0.60.0
 	gopkg.in/yaml.v3 v3.0.1
 	mvdan.cc/sh/v3 v3.15.0
 )
 
 require (
+	al.essio.dev/pkg/shellescape v1.5.1 // indirect
+	github.com/danieljoos/wincred v1.2.2 // indirect
+	github.com/godbus/dbus/v5 v5.1.0 // indirect
 	github.com/itchyny/timefmt-go v0.1.9 // indirect
 	github.com/kr/fs v0.1.0 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/NikitosnikN/ssh-mcp/internal/config"
+	"github.com/NikitosnikN/ssh-mcp/internal/secret"
 )
 
 // Target describes how to reach one SSH server.
@@ -67,7 +68,9 @@ type Resolver struct {
 //
 // Settings come from the ssh_config entry (Host.SSHConfig, or the alias when
 // the host has no explicit address) and are overridden by explicit fields.
-// Authentication order: ssh-agent, Host.Identity, ssh_config IdentityFiles.
+// Authentication order: ssh-agent, Host.Identity, ssh_config IdentityFiles
+// (encrypted keys are unlocked with Host.Passphrase), then Host.Password
+// (password and keyboard-interactive).
 // Host keys are checked strictly against known_hosts.
 func Resolve(alias string, h config.Host) (*Target, error) {
 	home, _ := os.UserHomeDir()
@@ -190,17 +193,36 @@ func (r Resolver) resolve(alias, lookup string, h config.Host, cfg *ssh_config.C
 			sock = expandToken(ia, host, userName)
 		}
 	}
-	signers, notes := loadIdentities(files)
-	if sock == "" && len(signers) == 0 {
-		msg := fmt.Sprintf("host %q: no usable authentication: no ssh-agent and no readable identity key", alias)
+	// The passphrase is only resolved when an identity file is encrypted.
+	var passphrase func() (string, error)
+	if h.Passphrase != "" {
+		passphrase = func() (string, error) {
+			return secret.Resolve(h.Passphrase, alias, secret.KindPassphrase)
+		}
+	}
+	signers, notes := loadIdentities(files, passphrase)
+	var password string
+	if h.Password != "" {
+		var perr error
+		if password, perr = secret.Resolve(h.Password, alias, secret.KindPassword); perr != nil {
+			return nil, fmt.Errorf("host %q: password: %w", alias, perr)
+		}
+	}
+	if sock == "" && len(signers) == 0 && h.Password == "" {
+		msg := fmt.Sprintf("host %q: no usable authentication: no ssh-agent, no readable identity key and no password (set identity:, password: or run ssh-agent)", alias)
 		if len(notes) > 0 {
 			msg += " (" + strings.Join(notes, "; ") + ")"
 		}
 		return nil, errors.New(msg)
 	}
-	t.Auth = []ssh.AuthMethod{ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
-		return collectSigners(sock, signers), nil
-	})}
+	if sock != "" || len(signers) > 0 {
+		t.Auth = append(t.Auth, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+			return collectSigners(sock, signers), nil
+		}))
+	}
+	if h.Password != "" {
+		t.Auth = append(t.Auth, passwordAuth(password)...)
+	}
 	if len(notes) > 0 {
 		t.AuthNote = strings.Join(notes, "; ")
 	}

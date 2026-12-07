@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -74,6 +75,9 @@ type settings struct {
 	latency     time.Duration
 	user        string
 	ignoreSig   bool
+	password    string
+	kbdint      string
+	noPublicKey bool
 }
 
 // WithHandler replaces the default bash handler. The returned value is the
@@ -103,6 +107,17 @@ func WithUser(u string) Option { return func(s *settings) { s.user = u } }
 // command (it is simply abandoned). Use it to test kill paths that must not
 // rely on SSH signals.
 func WithIgnoreSignals() Option { return func(s *settings) { s.ignoreSig = true } }
+
+// WithPassword enables password authentication for the accepted user. Public
+// key authentication keeps working unless WithoutPublicKey is also given.
+func WithPassword(pw string) Option { return func(s *settings) { s.password = pw } }
+
+// WithKeyboardInteractive enables keyboard-interactive authentication with a
+// single "Password: " prompt (echo off) whose answer must equal pw.
+func WithKeyboardInteractive(pw string) Option { return func(s *settings) { s.kbdint = pw } }
+
+// WithoutPublicKey disables public key authentication.
+func WithoutPublicKey() Option { return func(s *settings) { s.noPublicKey = true } }
 
 // Server is a running in-process SSH server.
 type Server struct {
@@ -175,6 +190,29 @@ func New(t testing.TB, opts ...Option) *Server {
 			}
 			return nil, fmt.Errorf("sshtest: unauthorized %s", c.User())
 		},
+	}
+	if s.set.noPublicKey {
+		s.cfg.PublicKeyCallback = nil
+	}
+	if pw := s.set.password; pw != "" {
+		s.cfg.PasswordCallback = func(c ssh.ConnMetadata, got []byte) (*ssh.Permissions, error) {
+			if c.User() == user && subtle.ConstantTimeCompare(got, []byte(pw)) == 1 {
+				return &ssh.Permissions{}, nil
+			}
+			return nil, fmt.Errorf("sshtest: bad password for %s", c.User())
+		}
+	}
+	if pw := s.set.kbdint; pw != "" {
+		s.cfg.KeyboardInteractiveCallback = func(c ssh.ConnMetadata, ch ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			answers, err := ch(c.User(), "", []string{"Password: "}, []bool{false})
+			if err != nil {
+				return nil, err
+			}
+			if c.User() == user && len(answers) == 1 && subtle.ConstantTimeCompare([]byte(answers[0]), []byte(pw)) == 1 {
+				return &ssh.Permissions{}, nil
+			}
+			return nil, fmt.Errorf("sshtest: bad keyboard-interactive answer for %s", c.User())
+		}
 	}
 	s.cfg.AddHostKey(s.hostKey)
 

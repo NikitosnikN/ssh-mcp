@@ -52,11 +52,16 @@ type OutputLimits struct {
 }
 
 type Host struct {
-	Address    string       `yaml:"address"`
-	Port       int          `yaml:"port"`
-	User       string       `yaml:"user"`
-	Identity   string       `yaml:"identity"`
-	SSHConfig  string       `yaml:"ssh_config"` // Host alias in ~/.ssh/config to take settings from
+	Address  string `yaml:"address"`
+	Port     int    `yaml:"port"`
+	User     string `yaml:"user"`
+	Identity string `yaml:"identity"`
+	// Password and Passphrase are secret references, never plaintext:
+	// "keyring" (OS keychain, service "ssh-mcp", account "<alias>/password"
+	// or "<alias>/passphrase"), "env:NAME" or "file:/path".
+	Password   string       `yaml:"password,omitempty"`
+	Passphrase string       `yaml:"passphrase,omitempty"` // for an encrypted Identity key
+	SSHConfig  string       `yaml:"ssh_config"`           // Host alias in ~/.ssh/config to take settings from
 	ProxyJump  string       `yaml:"proxy_jump"`
 	KnownHosts string       `yaml:"known_hosts"`
 	Mode       string       `yaml:"mode"`     // starting mode for new sessions
