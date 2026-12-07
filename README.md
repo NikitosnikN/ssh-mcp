@@ -15,6 +15,26 @@ agent ──MCP/HTTP──┐
 you / scripts ─CLI┘      (sessions, policy, output store, audit)
 ```
 
+## Why ssh-mcp
+
+Most SSH bridges for agents run one command per tool call and return raw
+stdout. They either pass the command through with a regex allow/deny list on
+the command string, or they serialise everything through one interactive
+shell. ssh-mcp is built around how agents actually inspect and operate a
+server:
+
+| Typical SSH MCP server | ssh-mcp |
+|---|---|
+| One command per tool call, so every question costs a round trip and a model turn | **Batches**: many commands per call, sequential or parallel, `fail_fast` or `continue`, per-command and total timeouts |
+| Either stateless (`cd` is lost) or a single interactive shell that runs commands one at a time | **Sessions without a shared shell**: each command gets its own channel on a persistent connection, while `cwd` and `env` carry over. Commands can run in parallel, and a hung command doesn't block the session |
+| Raw, often hard-truncated output goes straight into the context | **Token economy**: output is shaped (ANSI/progress stripping, deduplication, table compaction, head+tail truncation, secret redaction). The full output stays on the server and can be queried later with grep, line ranges or jq. `expect` + `quiet` returns just `N/N ok`, and `since_last` returns diffs |
+| Regex allowlist on the raw command string. Safe use means banning pipes, redirects and `$(…)`, which leaves the agent nearly blind | **Readonly mode with real parsing**: the shell AST is checked, including pipes, substitutions and wrappers like `sudo`/`xargs`/`timeout`. A large per-command allowlist covers subcommands and flags. Where `bwrap` is available, readonly commands also run in a kernel-enforced read-only sandbox |
+| Destructive commands are blocked by a blacklist, or gated by a separate "dangerous" tool or a profile-wide approval switch | **Confirm, don't block**: in `standard` mode, everything runs except a curated denylist (recursive deletes of top-level paths, `mkfs`, `dd` to devices, firewall flush, force push, …). Those need a one-time confirmation via MCP elicitation, a token, or `--yes`. Sensitive paths are always denied |
+| A generic `exec` tool, so the agent writes its own polling loops, log greps and health scripts | **Operations tools**: `overview` (host health in about 10 lines), `logs` (clustering into templates with counts, level filter, "new since last call" cursor), `wait` (port/http/service/file/log/job/process conditions checked on the server), `fs` (line-range reads, atomic writes, exact patches) |
+| A timeout stops waiting but can leave the remote process running, especially as root, where OpenSSH ignores signal requests | **Timeouts kill the remote process group** over a separate channel. Background jobs survive disconnects and are read incrementally |
+| A stdio process per MCP client, reachable only through MCP | **One long-lived HTTP server, two interfaces**: MCP for agents, and a CLI for shell-only agents, scripts and humans, sharing sessions and output. Optional TLS, bearer tokens with namespaces, per-token host lists and mode ceilings, an audit log and metrics |
+| Node/Python runtime, `npx` installs | **A single static Go binary** |
+
 ## Features
 
 - **Sessions.** One SSH connection per `user@host:port`, multiplexed channels,
