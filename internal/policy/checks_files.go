@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-func checkFind(args []string, sandbox bool) error {
+func checkFind(args []string, _ bool) error {
 	for _, a := range args {
 		// find parses its own multi-character flags; match them exactly.
 		switch a {
@@ -83,7 +83,7 @@ func checkGzip(args []string, sandbox bool) error {
 }
 
 // checkTar allows listing only.
-func checkTar(args []string, sandbox bool) error {
+func checkTar(args []string, _ bool) error {
 	for _, a := range args {
 		switch {
 		case a == "--list" || a == "-t":
@@ -220,7 +220,7 @@ func pipeInCode(p string) bool {
 }
 
 // checkDate refuses setting the clock (a bare positional operand sets it).
-func checkDate(args []string, sandbox bool) error {
+func checkDate(args []string, _ bool) error {
 	for _, a := range args {
 		if !strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "+") {
 			return vio("set", "date with a positional argument sets the clock", "use date +FORMAT")
@@ -229,7 +229,7 @@ func checkDate(args []string, sandbox bool) error {
 	return nil
 }
 
-func checkSleep(args []string, sandbox bool) error {
+func checkSleep(args []string, _ bool) error {
 	if len(args) != 1 || !isDuration(args[0]) {
 		return vio("duration", "sleep needs one literal duration", "use sleep 5")
 	}
@@ -241,7 +241,7 @@ func checkSleep(args []string, sandbox bool) error {
 }
 
 // checkSet only allows -e -u -x -o pipefail style option changes.
-func checkSet(args []string, sandbox bool) error {
+func checkSet(args []string, _ bool) error {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "-o" || a == "+o" {
@@ -259,7 +259,7 @@ func checkSet(args []string, sandbox bool) error {
 	return nil
 }
 
-func checkRead(args []string, sandbox bool) error {
+func checkRead(args []string, _ bool) error {
 	for _, a := range args {
 		if dangerousAssign(a, "") || hasDyn(a) {
 			return vio("var", "read into "+a+" is not allowed in readonly", "use another variable name")
@@ -268,7 +268,7 @@ func checkRead(args []string, sandbox bool) error {
 	return nil
 }
 
-func checkUnset(args []string, sandbox bool) error {
+func checkUnset(args []string, _ bool) error {
 	for _, a := range args {
 		if a == "-f" || dangerousAssign(a, "") {
 			return vio("var", "unset "+a+" is not allowed in readonly", "drop the unset")

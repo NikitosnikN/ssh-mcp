@@ -23,7 +23,7 @@ type logOutcome struct {
 func processLogs(p *logPlan, out string, cur *logCursor) logOutcome {
 	var oc logOutcome
 	popts := logpat.Options{Docker: p.kind == srcDocker, Redact: output.Redact}
-	body := out
+	var body string
 	switch p.kind {
 	case srcFile:
 		st, rest := splitFileOutput(out)

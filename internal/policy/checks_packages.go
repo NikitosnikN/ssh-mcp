@@ -10,7 +10,7 @@ var dpkgOps = []string{"-l", "--list", "-L", "--listfiles", "-S", "--search", "-
 
 // checkDpkg requires one of the read-only actions; every other dpkg action
 // installs, removes or reconfigures packages.
-func checkDpkg(args []string, sandbox bool) error {
+func checkDpkg(args []string, _ bool) error {
 	for _, a := range args {
 		if a == "--" {
 			break
@@ -25,7 +25,7 @@ func checkDpkg(args []string, sandbox bool) error {
 
 // checkRPM allows queries (-q...) and verification (-V) only. Macro
 // expansion can run shell commands, so %( and %{expand/lua} are refused.
-func checkRPM(args []string, sandbox bool) error {
+func checkRPM(args []string, _ bool) error {
 	query := false
 	for _, a := range args {
 		if a == "--" {
@@ -48,7 +48,7 @@ func checkRPM(args []string, sandbox bool) error {
 }
 
 // checkPacman allows the query operation (-Q...) only.
-func checkPacman(args []string, sandbox bool) error {
+func checkPacman(args []string, _ bool) error {
 	for _, a := range args {
 		if a == "--" {
 			break

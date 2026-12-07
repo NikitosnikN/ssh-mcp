@@ -56,7 +56,7 @@ func sedScripts(scripts []string, sandbox bool) error {
 	return nil
 }
 
-func sedScript(s string, sandbox bool) error {
+func sedScript(s string, _ bool) error {
 	if hasDyn(s) {
 		return vio("dynamic-script", "sed script is built at run time and cannot be verified", "write the script literally")
 	}

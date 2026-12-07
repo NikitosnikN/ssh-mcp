@@ -16,7 +16,7 @@ func kubeSecretName(kind string) bool {
 // expand to --raw, -f or a secrets resource, so it is only accepted where
 // it cannot change the meaning: as the value of a value flag or as the name
 // part of TYPE/NAME.
-func checkKubeDyn(args []string, sandbox bool) error {
+func checkKubeDyn(args []string, _ bool) error {
 	for i, a := range args {
 		if a == "--" {
 			break
@@ -46,7 +46,7 @@ func checkKubeDyn(args []string, sandbox bool) error {
 // cannot shift the resource type out of view. `get all` is allowed: the
 // "all" category does not include secrets. A pod literally named "secrets"
 // is a known false positive.
-func checkKubeRead(args []string, sandbox bool) error {
+func checkKubeRead(args []string, _ bool) error {
 	verb := "get"
 	pos := positional(args, kubeValFlags, 1000)
 	if len(pos) > 0 {
@@ -76,7 +76,7 @@ func checkKubeRead(args []string, sandbox bool) error {
 	return nil
 }
 
-func checkKubeClusterInfo(args []string, sandbox bool) error {
+func checkKubeClusterInfo(args []string, _ bool) error {
 	pos := positional(args, kubeValFlags, 3)
 	if len(pos) > 1 {
 		return vio("sub:cluster-info "+gdShort(pos[1]), "kubectl cluster-info "+gdShort(pos[1])+" dumps cluster state and may write files",
@@ -85,7 +85,7 @@ func checkKubeClusterInfo(args []string, sandbox bool) error {
 	return nil
 }
 
-func checkKubeConfigView(args []string, sandbox bool) error {
+func checkKubeConfigView(args []string, _ bool) error {
 	for _, a := range args {
 		if name, _, _ := strings.Cut(a, "="); name == "--raw" {
 			return vio("deny-flag:--raw", "kubectl config view --raw prints credentials and certificates", "use kubectl config view --minify")

@@ -38,7 +38,7 @@ func dlRuleFor(name string) dlRule {
 
 // dlAlways confirms every use of a command.
 func dlAlways(rule, reason string) dlRule {
-	return func(w *denyWalker, a []string) {
+	return func(w *denyWalker, _ []string) {
 		w.deny(rule, w.cur+" "+reason, "confirm only if this is intended")
 	}
 }
@@ -92,7 +92,7 @@ func dlSafeDev(p string) bool {
 	return strings.HasPrefix(p, "/dev/shm/") || strings.HasPrefix(p, "/dev/fd/") || strings.HasPrefix(p, "/dev/pts/")
 }
 
-func dlMkfs(w *denyWalker, a []string) {
+func dlMkfs(w *denyWalker, _ []string) {
 	w.deny("mkfs", w.cur+" creates a filesystem and destroys the data on the device", "confirm the device")
 }
 
@@ -209,7 +209,7 @@ func dlModeOperands(a []string, chmod bool) []string {
 			ops = append(ops, x)
 		case x == "--":
 			dd = true
-		case strings.HasPrefix(x, "-") && x != "-" && !(chmod && dlModeLike(x)):
+		case strings.HasPrefix(x, "-") && x != "-" && (!chmod || !dlModeLike(x)):
 		default:
 			ops = append(ops, x)
 		}

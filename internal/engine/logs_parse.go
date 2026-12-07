@@ -156,14 +156,3 @@ func readableJournal(recs []logpat.Record) (text, cursor string) {
 	}
 	return sb.String(), cursor
 }
-
-// nonEmptyLines counts non-blank lines.
-func nonEmptyLines(s string) int {
-	n := 0
-	for _, l := range strings.Split(s, "\n") {
-		if strings.TrimSpace(l) != "" {
-			n++
-		}
-	}
-	return n
-}

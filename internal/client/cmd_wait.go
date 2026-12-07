@@ -7,8 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/NikitosnikN/ssh-mcp/internal/core"
 	"github.com/urfave/cli/v3"
+
+	"github.com/NikitosnikN/ssh-mcp/internal/core"
 )
 
 const waitUsage = `ssh-mcp wait [<host>] [conditions] [--any] [--timeout 60s] [--interval 1s]

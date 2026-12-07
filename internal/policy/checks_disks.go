@@ -3,7 +3,7 @@ package policy
 import "strings"
 
 // checkMount allows listing: no arguments, -l, -t TYPE, -v, -h, -V.
-func checkMount(args []string, sandbox bool) error {
+func checkMount(args []string, _ bool) error {
 	spec := gdSpec{Bool: []string{"--show-labels", "--help", "--version", "--verbose"},
 		Val: []string{"--types"}, Short: "lvhV", ShortVal: "t"}
 	_, pos, bad := spec.parse(args)
@@ -17,7 +17,7 @@ func checkMount(args []string, sandbox bool) error {
 }
 
 // checkFdisk: fdisk -l [DEV...] and -s are read-only.
-func checkFdisk(args []string, sandbox bool) error {
+func checkFdisk(args []string, _ bool) error {
 	spec := gdSpec{Short: "lsVhx", ShortVal: "boCHS", ShortAtt: "u", Bool: []string{"--list", "--getsz", "--help", "--version"}}
 	fl, pos, bad := spec.parse(args)
 	if bad != "" {
@@ -30,7 +30,7 @@ func checkFdisk(args []string, sandbox bool) error {
 }
 
 // checkSfdisk: only -l (list) and -d (dump to stdout) forms.
-func checkSfdisk(args []string, sandbox bool) error {
+func checkSfdisk(args []string, _ bool) error {
 	spec := gdSpec{Short: "lsdFJVh", Bool: []string{"--list", "--dump", "--list-free", "--json", "--show-size", "--version", "--help"},
 		Val: []string{"--output"}, ShortVal: "u"}
 	fl, pos, bad := spec.parse(args)
@@ -44,7 +44,7 @@ func checkSfdisk(args []string, sandbox bool) error {
 }
 
 // checkParted: parted -l, or parted [-s|-m|-j] DEV print [free|all|N].
-func checkParted(args []string, sandbox bool) error {
+func checkParted(args []string, _ bool) error {
 	spec := gdSpec{Short: "lsmjhv", Bool: []string{"--list", "--script", "--machine", "--json", "--help", "--version"},
 		Val: []string{"--align"}, ShortVal: "a"}
 	fl, pos, bad := spec.parse(args)
@@ -85,7 +85,7 @@ func checkParted(args []string, sandbox bool) error {
 }
 
 // checkMdadm: --detail, --examine, --query (and -D/-E/-Q), --scan, --brief.
-func checkMdadm(args []string, sandbox bool) error {
+func checkMdadm(args []string, _ bool) error {
 	spec := gdSpec{Short: "DEQsbvV", Bool: []string{"--detail", "--examine", "--query", "--scan", "--brief",
 		"--verbose", "--test", "--export", "--version", "--help", "--detail-platform", "--examine-bitmap", "--examine-badblocks"},
 		Val: []string{"--config"}, ShortVal: "c"}
@@ -103,7 +103,7 @@ func checkMdadm(args []string, sandbox bool) error {
 // checkSmartctl allows information flags only. -s (set), -o (offline auto),
 // -S (autosave), -t (self-test), -C (captive) and -X (abort) are absent from
 // the spec and therefore denied.
-func checkSmartctl(args []string, sandbox bool) error {
+func checkSmartctl(args []string, _ bool) error {
 	spec := gdSpec{
 		Bool: []string{"--all", "--xall", "--info", "--health", "--scan", "--scan-open", "--version", "--help",
 			"--capabilities", "--attributes", "--identify", "--json"},
@@ -125,7 +125,7 @@ func checkSmartctl(args []string, sandbox bool) error {
 }
 
 // checkNvme allows read-only nvme-cli subcommands, and no writing flags.
-func checkNvme(args []string, sandbox bool) error {
+func checkNvme(args []string, _ bool) error {
 	ro := []string{"list", "smart-log", "id-ctrl", "id-ns", "error-log", "list-subsys", "list-ns", "list-ctrl",
 		"fw-log", "version", "help", "show-regs", "get-feature", "sanitize-log", "self-test-log", "effects-log", "id-uuid", "ns-descs"}
 	pos := positional(args, []string{"-o", "--output-format", "-n", "--namespace-id"}, 1)
@@ -140,7 +140,7 @@ func checkNvme(args []string, sandbox bool) error {
 }
 
 // checkHdparm: -I and -i only (identification).
-func checkHdparm(args []string, sandbox bool) error {
+func checkHdparm(args []string, _ bool) error {
 	fl, pos, bad := (gdSpec{Short: "Ii"}).parse(args)
 	if bad != "" {
 		return gdBadFlag("hdparm", bad, "use hdparm -I DEVICE")
@@ -152,7 +152,7 @@ func checkHdparm(args []string, sandbox bool) error {
 }
 
 // checkTune2fs allows -l (list superblock) only.
-func checkTune2fs(args []string, sandbox bool) error {
+func checkTune2fs(args []string, _ bool) error {
 	fl, pos, bad := (gdSpec{Short: "l"}).parse(args)
 	if bad != "" {
 		return gdBadFlag("tune2fs", bad, "use tune2fs -l DEVICE")
@@ -164,7 +164,7 @@ func checkTune2fs(args []string, sandbox bool) error {
 }
 
 // checkDumpe2fs allows -h (header) and the other read-only printers.
-func checkDumpe2fs(args []string, sandbox bool) error {
+func checkDumpe2fs(args []string, _ bool) error {
 	_, pos, bad := (gdSpec{Short: "hxbgVf", ShortVal: "ijo"}).parse(args)
 	if bad != "" {
 		return gdBadFlag("dumpe2fs", bad, "use dumpe2fs -h DEVICE")
@@ -173,7 +173,7 @@ func checkDumpe2fs(args []string, sandbox bool) error {
 }
 
 // checkSwapon allows only the listing forms.
-func checkSwapon(args []string, sandbox bool) error {
+func checkSwapon(args []string, _ bool) error {
 	spec := gdSpec{Short: "sVh", Bool: []string{"--show", "--summary", "--noheadings", "--raw", "--bytes", "--output-all", "--version", "--help"},
 		Val: []string{"--output"}}
 	fl, pos, bad := spec.parse(args)
@@ -190,7 +190,7 @@ func checkSwapon(args []string, sandbox bool) error {
 }
 
 // checkShowmount: showmount -e/--exports (and -a/-d listings) only.
-func checkShowmount(args []string, sandbox bool) error {
+func checkShowmount(args []string, _ bool) error {
 	_, _, bad := (gdSpec{Short: "eadh", Bool: []string{"--exports", "--all", "--directories", "--no-headers", "--version", "--help"}}).parse(args)
 	if bad != "" {
 		return gdBadFlag("showmount", bad, "use showmount -e HOST")
@@ -199,7 +199,7 @@ func checkShowmount(args []string, sandbox bool) error {
 }
 
 // checkExportfs allows only listing (-v, no other operation).
-func checkExportfs(args []string, sandbox bool) error {
+func checkExportfs(args []string, _ bool) error {
 	_, pos, bad := (gdSpec{Short: "vs"}).parse(args)
 	if bad != "" {
 		return gdBadFlag("exportfs", bad, "use exportfs -v")
@@ -212,7 +212,7 @@ func checkExportfs(args []string, sandbox bool) error {
 
 // checkZpool: a numeric operand is a report interval (repeats forever), and
 // -c runs scripts for each vdev.
-func checkZpool(args []string, sandbox bool) error {
+func checkZpool(args []string, _ bool) error {
 	for _, a := range args {
 		if a == "--" {
 			break

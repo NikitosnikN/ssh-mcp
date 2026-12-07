@@ -30,7 +30,8 @@ import (
 const waitHead = `{
 NL='
 '
-rem() { _t=$((DL-$(date +%s))); [ "$_t" -lt 1 ] && _t=1; echo "$_t"; }
+now() { _d=$(date +%s 2>/dev/null); case $_d in ''|*[!0-9]*) return 1;; esac; echo "$_d"; }
+rem() { _n=$(now) && [ -n "$DL" ] || { echo "$SECS"; return; }; _t=$((DL-_n)); [ "$_t" -lt 1 ] && _t=1; echo "$_t"; }
 tmo() { _s=$1; shift; if command -v timeout >/dev/null 2>&1; then timeout "$_s" "$@"; else "$@"; fi; }
 tcpr() {
   if command -v bash >/dev/null 2>&1; then
@@ -230,7 +231,9 @@ func buildWaitScript(p *waitPlan) string {
 		anyFlag = 1
 	}
 	secs := int((p.timeout + time.Second - 1) / time.Second)
-	fmt.Fprintf(&sb, "ANY=%d; NR=%d; T0=$(date +%%s); DL=$((T0+%d))\n", anyFlag, nr, secs)
+	// A failed date (e.g. fork failure under load) must not collapse the
+	// deadline to "now": DL stays empty and is set on the next good reading.
+	fmt.Fprintf(&sb, "ANY=%d; NR=%d; SECS=%d; DL=; T0=$(now) && DL=$((T0+SECS))\n", anyFlag, nr, secs)
 
 	var funcs, calls, reps []string
 	for i, c := range p.conds {
@@ -252,7 +255,7 @@ func buildWaitScript(p *waitPlan) string {
 		sb.WriteString(c)
 	}
 	sb.WriteString(`  if [ "$ANY" = 1 ]; then [ $M -ge 1 ] && { DONE=1; break; }; else [ $M -eq $NR ] && { DONE=1; break; }; fi
-  [ "$(date +%s)" -ge "$DL" ] && break
+  if _n=$(now); then [ -z "$DL" ] && DL=$((_n+SECS)); [ "$_n" -ge "$DL" ] && break; fi
   sleep ` + sleepArg(p.interval) + ` 2>/dev/null || sleep 1
 done
 `)

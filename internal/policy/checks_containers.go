@@ -1,7 +1,6 @@
 package policy
 
 import (
-	"sort"
 	"strings"
 )
 
@@ -43,16 +42,6 @@ var dockerGlobalVal = []string{"-H", "--host", "--context", "-c", "--config", "-
 var composeGlobalVal = []string{"-f", "--file", "-p", "--project-name", "--project-directory",
 	"--profile", "--env-file", "--ansi", "--parallel", "--progress",
 	"-H", "--host", "--context", "-c", "--log-level"}
-
-// ctrKeys returns "compose ps"-style sub names with a prefix, sorted.
-func ctrKeys(m map[string]ctrKind, prefix string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, prefix+k)
-	}
-	sort.Strings(out)
-	return out
-}
 
 // ctrSkipGlobal returns the index of the first non-option argument,
 // stepping over the values of valFlags. Other options count as booleans.

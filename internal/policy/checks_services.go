@@ -5,7 +5,7 @@ import "strings"
 // checkService allows `service --status-all` and `service NAME status`.
 // NAME must be a plain literal: sysv `service` resolves it as a path under
 // /etc/init.d, so slashes and run-time parts are refused.
-func checkService(args []string, sandbox bool) error {
+func checkService(args []string, _ bool) error {
 	if len(args) == 1 && args[0] == "--status-all" {
 		return nil
 	}
@@ -18,7 +18,7 @@ func checkService(args []string, sandbox bool) error {
 }
 
 // checkCrontab allows listing: `crontab -l [-u USER]`.
-func checkCrontab(args []string, sandbox bool) error {
+func checkCrontab(args []string, _ bool) error {
 	list := false
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
@@ -40,7 +40,7 @@ func checkCrontab(args []string, sandbox bool) error {
 }
 
 // checkLogrotate: only the dry run (-d/--debug) makes no changes.
-func checkLogrotate(args []string, sandbox bool) error {
+func checkLogrotate(args []string, _ bool) error {
 	if !hasAny(args, "-d", "--debug") {
 		return vio("require:-d", "logrotate rotates logs unless run with -d (debug, no changes)", "use logrotate -d /etc/logrotate.conf")
 	}
@@ -75,7 +75,7 @@ var svcValFlagList = func() []string {
 // the subcommand.
 func svcValFlags() []string { return svcValFlagList }
 
-func checkSystemdFlags(args []string, sandbox bool) error {
+func checkSystemdFlags(args []string, _ bool) error {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {

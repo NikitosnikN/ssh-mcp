@@ -29,7 +29,7 @@ func TestBuildWaitScriptGolden(t *testing.T) {
 	})
 	s := buildWaitScript(p)
 	for _, want := range []string{
-		"ANY=0; NR=2; T0=$(date +%s); DL=$((T0+10))\n",
+		"ANY=0; NR=2; SECS=10; DL=; T0=$(now) && DL=$((T0+SECS))\n",
 		`A1='http://127.0.0.1:8080/it'\''s'` + "\n",
 		"S1='204'\n",
 		`[ "$_c" = "$S1" ]`,

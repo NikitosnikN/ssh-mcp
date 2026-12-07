@@ -269,7 +269,8 @@ func (w *walker) ionice(rest []carg) {
 // command allows `command -v name` and `command [-p] cmd args`.
 func (w *walker) command2(rest []carg) {
 	i := 0
-	for ; i < len(rest) && (rest[i].s == "-p" || rest[i].s == "--"); i++ {
+	for i < len(rest) && (rest[i].s == "-p" || rest[i].s == "--") {
+		i++
 	}
 	if i < len(rest) && (rest[i].s == "-v" || rest[i].s == "-V") {
 		return

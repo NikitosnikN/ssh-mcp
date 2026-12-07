@@ -145,7 +145,7 @@ func assignName(s string) (name, val string, ok bool) {
 		return "", "", false
 	}
 	for j, c := range s[:i] {
-		if !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || j > 0 && c >= '0' && c <= '9') {
+		if c != '_' && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (j == 0 || c < '0' || c > '9') {
 			return "", "", false
 		}
 	}

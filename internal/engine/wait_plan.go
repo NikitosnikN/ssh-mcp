@@ -47,15 +47,6 @@ func (p *waitPlan) hasRemote() bool {
 	return false
 }
 
-func (p *waitPlan) hasJobs() bool {
-	for i := range p.conds {
-		if !p.remote(i) {
-			return true
-		}
-	}
-	return false
-}
-
 func (p *waitPlan) modeName() string {
 	if p.any {
 		return "any"

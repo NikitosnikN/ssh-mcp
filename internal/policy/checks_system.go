@@ -30,7 +30,7 @@ func sysPositional(args []string, valShort string) []string {
 // (vmstat, iostat, mpstat, pidstat, sar). An interval without a count
 // reports forever, so a bounded literal count is required.
 func sysIntervalCheck(valShort string) CheckFunc {
-	return func(args []string, sandbox bool) error {
+	return func(args []string, _ bool) error {
 		pos := sysPositional(args, valShort)
 		n := len(pos)
 		if n == 0 || !isNumber(pos[n-1]) {
@@ -49,7 +49,7 @@ func sysIntervalCheck(valShort string) CheckFunc {
 }
 
 // checkFree: -s repeats forever unless -c limits it.
-func checkFree(args []string, sandbox bool) error {
+func checkFree(args []string, _ bool) error {
 	if hasAny(args, "-s", "--seconds") && !hasAny(args, "-c", "--count") {
 		return vio("unbounded", "free -s repeats forever without -c", "add -c 3")
 	}
@@ -83,7 +83,7 @@ func sysFlagNumber(args []string, c byte) (float64, bool) {
 }
 
 // checkTop allows only bounded batch mode.
-func checkTop(args []string, sandbox bool) error {
+func checkTop(args []string, _ bool) error {
 	if !hasFlag(args, "-b") {
 		return vio("batch", "top is interactive; only batch mode is allowed in readonly", "use top -b -n 1")
 	}
@@ -98,7 +98,7 @@ func checkTop(args []string, sandbox bool) error {
 }
 
 // checkHostname refuses setting the host name (a positional operand sets it).
-func checkHostname(args []string, sandbox bool) error {
+func checkHostname(args []string, _ bool) error {
 	if len(nonFlags(args)) > 0 {
 		return vio("set", "hostname with an operand sets the host name", "use hostname without arguments")
 	}
@@ -107,7 +107,7 @@ func checkHostname(args []string, sandbox bool) error {
 
 // checkNumactl allows only the reporting options; anything else runs a
 // command under a NUMA policy.
-func checkNumactl(args []string, sandbox bool) error {
+func checkNumactl(args []string, _ bool) error {
 	if len(args) == 0 {
 		return vio("args", "numactl needs -H or -s in readonly", "use numactl -H")
 	}
@@ -122,7 +122,7 @@ func checkNumactl(args []string, sandbox bool) error {
 }
 
 // checkUlimit allows reading limits only (setting one is a positional value).
-func checkUlimit(args []string, sandbox bool) error {
+func checkUlimit(args []string, _ bool) error {
 	if len(nonFlags(args)) > 0 {
 		return vio("set", "ulimit with a value changes limits", "use ulimit -a")
 	}
@@ -130,7 +130,7 @@ func checkUlimit(args []string, sandbox bool) error {
 }
 
 // checkGetent refuses the shadow databases, which hold password hashes.
-func checkGetent(args []string, sandbox bool) error {
+func checkGetent(args []string, _ bool) error {
 	for _, a := range nonFlags(args) {
 		if a == "shadow" || a == "gshadow" {
 			return vio("sensitive", "getent "+a+" exposes password hashes", "use getent passwd or getent group")
@@ -140,7 +140,7 @@ func checkGetent(args []string, sandbox bool) error {
 }
 
 // checkSysctl: a key=value operand writes the setting.
-func checkSysctl(args []string, sandbox bool) error {
+func checkSysctl(args []string, _ bool) error {
 	for _, a := range nonFlags(args) {
 		if strings.Contains(a, "=") {
 			return vio("write", "sysctl key=value changes kernel parameters", "use sysctl KEY or sysctl -a")

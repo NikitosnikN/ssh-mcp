@@ -16,8 +16,8 @@ import (
 	"github.com/NikitosnikN/ssh-mcp/internal/sshpool"
 )
 
-// logsTimeoutMin is the floor of the remote read timeout.
-const logsTimeoutMin = 30 * time.Second
+// logsMinTimeout is the floor of the remote read timeout.
+const logsMinTimeout = 30 * time.Second
 
 // LogsData is Response.Data of a logs call.
 type LogsData struct {
@@ -131,7 +131,7 @@ func (e *Engine) readLogs(ctx context.Context, sess *session.Session, p *logPlan
 	se := &capBuf{max: 4096}
 	filter := session.NewTrailerFilter(io.MultiWriter(w.Stderr(), se))
 
-	timeout := max(e.cfg.Defaults.CommandTimeout.D(), logsTimeoutMin)
+	timeout := max(e.cfg.Defaults.CommandTimeout.D(), logsMinTimeout)
 	ectx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	sess.Touch()
@@ -160,11 +160,12 @@ func (e *Engine) readLogs(ctx context.Context, sess *session.Session, p *logPlan
 	}
 	// Journal output is stored as readable lines (not JSON); the rest as is.
 	stored := rr.stdout
-	if p.kind == srcJournal || p.kind == srcUnit {
+	switch p.kind {
+	case srcJournal, srcUnit:
 		_, body := journalCursor(rr.stdout)
 		recs := logpat.ParseLines(strings.Split(body, "\n"), logpat.Options{})
 		stored, _ = readableJournal(recs)
-	} else if p.kind == srcFile {
+	case srcFile:
 		_, stored = splitFileOutput(rr.stdout)
 	}
 	_, _ = w.Stdout().Write([]byte(stored))

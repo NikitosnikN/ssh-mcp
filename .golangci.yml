@@ -17,6 +17,10 @@ linters:
     - misspell
     - revive
   settings:
+    misspell:
+      # exportfs is the NFS command name, not a typo of "exports".
+      ignore-rules:
+        - exportfs
     errcheck:
       exclude-functions:
         # Best-effort writes to the user's terminal / in-memory writers.

@@ -99,7 +99,7 @@ func mustNotContain(t *testing.T, s string, subs ...string) {
 }
 
 var (
-	sessionRe = regexp.MustCompile(`opened (s\d+)`)
+	sessionRe = regexp.MustCompile(`opened (s[a-z0-9]+)`)
 	outIDRe   = regexp.MustCompile(`\[out:(o\d+)\]`)
 	jobIDRe   = regexp.MustCompile(`job (j\d+) started`)
 )
@@ -122,7 +122,9 @@ func openSession(t *testing.T, extra ...string) string {
 // trimmed stdout; used to prepare and verify state.
 func remote(t *testing.T, cmd string) string {
 	t.Helper()
-	r := cliJSON(t, 0, "run", hostAlias, cmd, "--raw")
+	// Test setup commands may hit the standard-mode denylist (e.g. rm -rf
+	// of a shallow path), so they are confirmed up front.
+	r := cliJSON(t, 0, "run", hostAlias, cmd, "--raw", "--yes")
 	return strings.TrimSpace(stripHeader(r.Text))
 }
 

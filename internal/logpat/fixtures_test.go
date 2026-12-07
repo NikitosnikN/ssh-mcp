@@ -52,7 +52,7 @@ func (g *gen) sshdNoise(n int) []string {
 		case 3:
 			out = append(out, g.syslog("web1", "sshd", pid, fmt.Sprintf("Failed password for invalid user %s from %s port %d ssh2", users[g.r.Intn(len(users))], ip, g.port())))
 		case 4:
-			out = append(out, g.syslog("web1", "sshd", pid, fmt.Sprintf("error: kex_exchange_identification: read: Connection reset by peer")))
+			out = append(out, g.syslog("web1", "sshd", pid, "error: kex_exchange_identification: read: Connection reset by peer"))
 			out = append(out, g.syslog("web1", "sshd", pid, fmt.Sprintf("Connection reset by %s port %d", ip, g.port())))
 		case 5:
 			out = append(out, g.syslog("web1", "sshd", pid, fmt.Sprintf("Unable to negotiate with %s port %d: no matching key exchange method found. Their offer: diffie-hellman-group1-sha1 [preauth]", ip, g.port())))
@@ -153,7 +153,7 @@ func (g *gen) journalNoise(n int) []string {
 		case 4:
 			out = append(out, pre("kernel", 0, fmt.Sprintf("[%d.%06d] Out of memory: Killed process %d (java) total-vm:%dkB", 100000+g.r.Intn(9999), g.r.Intn(999999), g.pid(), 4000000+g.r.Intn(999999))))
 		case 5:
-			out = append(out, pre("systemd-resolved", g.pid(), fmt.Sprintf("Server returned error NXDOMAIN, mitigating potential DNS violation DVE-2018-0001, retrying transaction with reduced feature level UDP")))
+			out = append(out, pre("systemd-resolved", g.pid(), "Server returned error NXDOMAIN, mitigating potential DNS violation DVE-2018-0001, retrying transaction with reduced feature level UDP"))
 		default:
 			out = append(out, pre("systemd", 1, fmt.Sprintf("Started Daily apt download activities. (%d)", g.r.Intn(5))))
 		}
