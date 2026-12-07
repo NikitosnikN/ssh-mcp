@@ -91,7 +91,9 @@ in `mcpserver`, `server/rest.go` and `client`.
 - **Compactor**: `internal/output/compact.go` + golden test.
 - **New tool**: `core` types → `engine` → `mcpserver` → `server/rest.go` →
   `client/cmd_<tool>.go`; update fakes in `mcpserver`/`server` tests, the
-  README and docs/design.md §8.
+  README, SKILL.md and docs/design.md §8.
+- Any user-visible change to tools, CLI flags or output format must also be
+  reflected in [SKILL.md](SKILL.md) (the agent-facing guide).
 
 ## Tests
 

@@ -154,6 +154,13 @@ Tools: `run`, `output`, `job`, `fs`, `overview`, `session`, `policy`, `wait`,
 `logs`. Resources: `sshmcp://hosts`, `sshmcp://sessions`,
 `sshmcp://output/{id}`.
 
+### Agent skill
+
+[SKILL.md](SKILL.md) is a short guide for agents covering the tools, CLI,
+modes and recipes. Install it as a skill (for example
+`~/.claude/skills/ssh-mcp/SKILL.md`) or reference it from your agent
+instructions.
+
 ## CLI
 
 Global flags: `--url` (`$SSH_MCP_URL`), `--token` (`$SSH_MCP_TOKEN`),
