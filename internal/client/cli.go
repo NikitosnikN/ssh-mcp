@@ -147,6 +147,8 @@ func (c *CLI) commands() []*cli.Command {
 		c.hostCmd(),
 		c.policyCmd(),
 		c.fsCmd(),
+		c.cpCmd(),
+		c.forwardCmd(),
 		c.waitCmd(),
 		c.logsCmd(),
 		c.trustCmd(),

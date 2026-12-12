@@ -493,6 +493,25 @@ E sshd: fatal: Unable to load host key: /etc/ssh/ssh_host_ed25519_key
 - **Overview:** the `err:` lines of `overview` use the same templates (journal sample of 200 entries, top 3 templates), and sshd pre-auth scanner noise (`kex_exchange_identification`, `Connection reset/closed by … [preauth]`, `Invalid user`, banner exchange) is folded into one `sshd preauth noise ×N` line.
 - **Measured** (`go test -v -run TestReductionVsDedupe ./internal/logpat`, tokens ≈ bytes/3.5; synthetic but realistic fixtures): on a 10 000-line mixed host log (sshd scanners, nginx access+error, journal, Python tracebacks) plain dedupe changes nothing (352k → 352k tokens, no adjacent duplicates), while `logs` returns 0.9k tokens for all 10 000 lines — 380× smaller; per source 290× (access) to 2300× (docker JSON). `run` stays small only by truncation (~1.2–2.3k tokens showing ~60 lines of thousands); `logs` is 6–35× smaller than that for single sources and covers every line.
 
+### 7.12 Copying files — `cp`
+`core.Engine.Copy` (`cp` tool, `/api/v1/cp`, `ssh-mcp cp`) moves files and trees between the machine running ssh-mcp ("local") and a host over the pooled SFTP client, in either direction (`upload` | `download`); package `transfer`.
+
+- **Destinations** follow scp: an existing directory, or a path ending in `/`, receives the source under its own name; otherwise the path is the new name (its parent must exist). Directories need `recursive`; copying into an existing tree merges into it. Symlinks and special files inside a tree are skipped and listed; a symlink given as the source itself is followed.
+- **Plan first.** The whole tree is walked and every source and destination path is checked before anything is written; one denial means nothing is copied. At most `transfer.max_files` (10 000) entries per call.
+- **Atomic.** Every file goes to `.<name>.sshmcp-<rand>` next to the target and is renamed into place (posix-rename where the server has it). An existing target keeps its permissions (and owner on the host); a new one gets the source's. Uploads use concurrent SFTP writes, downloads concurrent reads; cancellation closes the file and removes the temp file.
+- **Remote policy.** Every remote path goes through the guard as `cat -- <path>` in the session's mode, so sensitive paths are denied as for `fs`; uploads are refused in readonly. Remote paths are relative to the session cwd, `~` is the remote home.
+- **Local policy.** The CLI operator is unrestricted (they have a shell here; the CLI makes relative paths absolute). MCP callers and token holders (`restrictedLocal`) must use absolute paths under `transfer.local_roots` (default: home and the temp dir), resolved through symlinks (a path that does not exist yet is resolved through its nearest existing parent), and matching no deny pattern: `~/.ssh/**`, any `.ssh` dir or `id_*` key, cloud/VCS credentials, keyrings, shell startup files, systemd/launchd user units, ssh-mcp's config, tokens, audit log and the hosts' identity files, plus `transfer.deny_local`. This keeps an agent from uploading the operator's keys or planting a startup file.
+- Result: `uploaded /home/me/dist → prod:/opt/app/dist (12 files, 3 dirs, 4.1M, 1.2s)`; audited as action `cp`.
+
+### 7.13 Port forwards — `forward`
+`core.Engine.Forward` (`forward` tool, `/api/v1/forward`, `ssh-mcp forward`) runs long-lived TCP forwards in the server; package `forward`, with `sshpool.Dial` (direct-tcpip), `Listen` (tcpip-forward) and `Watch` (a live connection and its death channel). Forward channels do not take command slots (sshd's MaxSessions does not count them).
+
+- **Kinds.** Local (`-L`): listen here, dial `remote` from the host. Reverse (`reverse`, `-R`): the host listens on `remote`, connections are dialed to `local` here. `remote: 5432` means `localhost:5432`; a local forward without `local` listens on `127.0.0.1:<remote port>`, or on a free port when that one is taken.
+- **Lifecycle.** `open` waits for the first connection attempt: a forward that cannot listen or reach its host is not kept (error returned). After that a supervisor keeps it alive: local forwards watch the SSH connection, reverse ones re-register their listener; on loss the state becomes `reconnecting`, attempts back off 1s→30s, and the forward comes back on the same address (a reverse port 0 is pinned to the allocated port). A changed host key is permanent: `failed`, listener closed, kept in the list until closed. Forwards belong to the caller's namespace, not to a session; they end on `close` (`id` or `all`), host removal/replacement, or server stop.
+- **Status.** `f1 pg prod L 127.0.0.1:15432 → localhost:5432 up 2h · reconnects 1 · conns 1 (14 total, 1 failed) · tx 3.1K rx 120.4K` plus the last connection error; `--json` gives the counters. `open` adds a connect hint (well-known ports get a client command, e.g. `psql -h 127.0.0.1 -p 15432 …`) and, for local forwards, a one-time probe of the target (`target ok` / `target unreachable: …`).
+- **Presets.** `forwards.<name>` in the config (`host`, `remote`, `local`, `reverse`, `autostart`); `open` by `name` returns the running one if it is already open. Autostart presets are opened in the background at `serve` and keep retrying while the host is down.
+- **Policy.** Refused in readonly (the session's mode, or the host's starting mode capped by `max_mode` and the caller's ceiling). Reverse forwards expose this machine to the host: MCP callers need `agents.remote_forwards`. Local listeners of MCP callers and token holders are loopback-only. Open, close and every state change are audited (`forward_open`, `forward_close`, `forward_state`).
+
 ## 8. MCP tools (v1)
 
 | Tool | Purpose |
@@ -507,6 +526,8 @@ E sshd: fatal: Unable to load host key: /etc/ssh/ssh_host_ed25519_key
 | `wait` | block until conditions hold (port, tcp, http, service, file, new log line, cmd, job, process), all or any, with a timeout; replaces sleep+check loops (§5.5) |
 | `logs` | journald unit / file / docker / whole journal → templates with counts, `level`, `grep`, `since`, `since_last` cursor; raw text kept as `out:oN` (§7.11) |
 | `host` | only when `agents.manage_hosts: true`: `add` / `rm` host aliases at runtime (§9.1) |
+| `cp` | copy files/trees between this machine and a host, `upload` / `download`, atomic, policy-checked (§7.12) |
+| `forward` | local / reverse port forwards that reconnect on their own: `open`, `list` (state, traffic), `close` (§7.13) |
 
 Resources (MCP): `sshmcp://hosts`, `sshmcp://sessions`, `sshmcp://output/{id}` — for clients that can pull resources without a tool call.
 
@@ -554,6 +575,15 @@ audit:
 agents:
   manage_hosts: false                  # true registers the MCP `host` tool
   max_mode: standard                   # ceiling for mode/max_mode of agent-added hosts
+  remote_forwards: false               # true lets MCP clients open reverse forwards (§7.13)
+
+transfer:                              # cp limits for MCP clients and token holders (§7.12)
+  local_roots: [~, /tmp]               # the default
+  deny_local: []                       # extra globs on top of the built-in list
+  max_files: 10000
+
+forwards:                              # presets (§7.13)
+  pg: {host: prod, remote: 5432, local: 15432, autostart: true}
 ```
 
 Host authentication: ssh-agent → `identity` → keys from ssh_config → `password` (password and keyboard-interactive). `password` and `passphrase` hold only secret *references* (`internal/secret`): `keyring` (OS keychain, service `ssh-mcp`, account `<alias>/<kind>`), `env:NAME` or `file:/path`. A plaintext value is rejected by `host add` and when the secret is resolved, so a config file written by ssh-mcp never contains secrets, and the model never sees them (the tools only ever return the reference). Host key: strict checking against `known_hosts`; an unknown key is refused with the hint `ssh-mcp trust prod` (TOFU only via an explicit operator command, or `host add --trust`).
@@ -570,7 +600,7 @@ Host authentication: ssh-agent → `identity` → keys from ssh_config → `pass
 
 ## 10. HTTP server and multi-client
 
-- `/mcp` — MCP Streamable HTTP; `/api/v1/{run,output,job,fs,overview,session,policy}` — REST for the CLI with the same requests as the MCP tools.
+- `/mcp` — MCP Streamable HTTP; `/api/v1/{run,output,job,fs,overview,session,policy,wait,logs,host,cp,forward}` — REST for the CLI with the same requests as the MCP tools.
 - Listens on `127.0.0.1` by default; binding to an external interface requires TLS (`--tls-cert/--tls-key`) and bearer tokens.
 - A token defines a namespace: its own sessions, allowed hosts, max mode. Other tokens' sessions are invisible.
 - Sessions survive client reconnects; `session list` shows who opened them.
@@ -584,6 +614,8 @@ A JSONL record per command: time, client/token, host, session, mode, command, po
 
 - **Unit:** policy (a table of hundreds of allow/deny cases, including bypasses: `$(rm x)`, `x=$(…)`, `find -exec`, `sed 's/a/b/w f'`, `awk 'BEGIN{system(…)}'`, `xargs rm`, `sudo -s`, `env -i bash`), shaping (golden files of real `apt`, `docker pull`, `journalctl` output), shell protocol framing.
 - **Integration:** an embedded SSH server on `gliderlabs/ssh` in tests + a `linuxserver/openssh-server` docker container for e2e (reconnect, MaxSessions, timeouts, kill).
+- **Mock e2e** (`test/e2emock`, `make e2e-mock`): the built binary — `serve`, the CLI and an MCP client — against the in-process emulator (`internal/sshtest`, which also serves SFTP, direct-tcpip and tcpip-forward); covers `cp` and `forward` including connection drops and outages (`DropConnections`, `RefuseConnections`). Runs with `go test ./...`, skipped with `-short`.
+- **Docker e2e** (`test/e2e`) also covers `cp` round trips and policy, and local/reverse forwards surviving killed sshd connections.
 - **Fuzz:** `go test -fuzz` for the policy parser and the marker parser.
 - **Token benchmark:** a set of scenarios ("check health", "why won't service X start", "find what ate the disk") — comparing tokens for raw ssh vs ssh-mcp.
 

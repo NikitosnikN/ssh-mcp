@@ -19,6 +19,8 @@ type fakeEngine struct {
 	logs    []core.LogsRequest
 	logsFn  func(core.LogsRequest) (*core.Response, error)
 	hosts   []core.HostRequest
+	copies  []core.CopyRequest
+	fwds    []core.ForwardRequest
 
 	runFn     func(core.RunRequest) (*core.Response, error)
 	outputFn  func(core.OutputRequest) (*core.Response, error)

@@ -11,6 +11,7 @@ import (
 	"github.com/NikitosnikN/ssh-mcp/internal/config"
 	"github.com/NikitosnikN/ssh-mcp/internal/core"
 	iexec "github.com/NikitosnikN/ssh-mcp/internal/exec"
+	"github.com/NikitosnikN/ssh-mcp/internal/forward"
 	"github.com/NikitosnikN/ssh-mcp/internal/output"
 	"github.com/NikitosnikN/ssh-mcp/internal/session"
 	"github.com/NikitosnikN/ssh-mcp/internal/sshpool"
@@ -29,6 +30,7 @@ type Engine struct {
 	mgr    *session.Manager
 	runner *iexec.Runner
 	audit  *audit.Logger
+	fwd    *forward.Manager
 
 	hostMu sync.Mutex // serializes host add/rm
 
@@ -110,6 +112,7 @@ func New(cfg *config.Config, opts ...Option) (*Engine, error) {
 			MaxChannelsPerConn: d.MaxChannelsPerConn,
 		}), true
 	}
+	e.fwd = &forward.Manager{Now: e.now}
 	e.runner = &iexec.Runner{Pool: e.pool, Store: e.store, Defaults: d}
 	e.mgr = session.New(cfg, e.pool, e.store, e.resolve)
 	e.mgr.OnClose(e.runner.Jobs().CloseSession)
@@ -132,6 +135,7 @@ func (e *Engine) forget(s *session.Session) {
 // SSH pool and the audit log. It is safe to call more than once.
 func (e *Engine) Close() error {
 	e.closeOnce.Do(func() {
+		e.fwd.Shutdown()
 		errs := []error{e.mgr.Shutdown()}
 		if e.ownPool {
 			errs = append(errs, e.pool.Close())

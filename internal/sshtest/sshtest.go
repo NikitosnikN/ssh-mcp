@@ -93,7 +93,9 @@ func WithMaxSessions(n int) Option { return func(s *settings) { s.maxSessions = 
 // filesystem (relative paths resolve against Root()).
 func WithSFTP() Option { return func(s *settings) { s.sftp = true } }
 
-// WithPortForward enables direct-tcpip channels (used by ProxyJump).
+// WithPortForward enables direct-tcpip channels (used by ProxyJump and
+// ssh -L style tunnels) and tcpip-forward requests (ssh -R style tunnels,
+// listening on 127.0.0.1 whatever bind address is asked for).
 func WithPortForward() Option { return func(s *settings) { s.forward = true } }
 
 // WithLatency delays every channel open and exec start by d.
@@ -394,8 +396,10 @@ func (s *Server) serveConn(nc net.Conn) {
 	}
 	defer sc.Close()
 
+	rf := &remoteForwards{s: s, sc: sc, ls: map[string]net.Listener{}}
+	defer rf.closeAll()
 	s.wg.Add(1)
-	go s.handleGlobal(reqs)
+	go s.handleGlobal(reqs, rf)
 
 	var sessions atomic.Int32
 	for nch := range chans {
@@ -417,9 +421,12 @@ func (s *Server) serveConn(nc net.Conn) {
 	}
 }
 
-func (s *Server) handleGlobal(reqs <-chan *ssh.Request) {
+func (s *Server) handleGlobal(reqs <-chan *ssh.Request, rf *remoteForwards) {
 	defer s.wg.Done()
 	for r := range reqs {
+		if rf.handle(r) {
+			continue
+		}
 		if r.Type == "keepalive@openssh.com" {
 			s.keepalives.Add(1)
 			if s.pauseKeepalive.Load() {

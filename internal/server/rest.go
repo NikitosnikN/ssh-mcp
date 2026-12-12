@@ -71,6 +71,12 @@ var endpoints = []endpoint{
 	decodeCall("host", func(e core.Engine, ctx context.Context, c core.Caller, r core.HostRequest) (*core.Response, error) {
 		return e.Host(ctx, c, r)
 	}),
+	decodeCall("cp", func(e core.Engine, ctx context.Context, c core.Caller, r core.CopyRequest) (*core.Response, error) {
+		return e.Copy(ctx, c, r)
+	}),
+	decodeCall("forward", func(e core.Engine, ctx context.Context, c core.Caller, r core.ForwardRequest) (*core.Response, error) {
+		return e.Forward(ctx, c, r)
+	}),
 }
 
 // restHandler serves POST /api/v1/<name>: JSON core request in, JSON

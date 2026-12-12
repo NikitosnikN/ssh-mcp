@@ -22,8 +22,6 @@ func addLogsTool(h *handlers, s *mcp.Server, eng core.Engine) {
 // logsSchema is written by hand: it stays much smaller than the reflected
 // one, and group is a plain boolean instead of a nullable one.
 func logsSchema() *jsonschema.Schema {
-	str := func(desc string) *jsonschema.Schema { return &jsonschema.Schema{Type: "string", Description: desc} }
-	boolean := func(desc string) *jsonschema.Schema { return &jsonschema.Schema{Type: "boolean", Description: desc} }
 	integer := func(desc string) *jsonschema.Schema { return &jsonschema.Schema{Type: "integer", Description: desc} }
 	return &jsonschema.Schema{
 		Type: "object",

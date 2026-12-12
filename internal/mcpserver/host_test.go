@@ -46,7 +46,8 @@ func TestHostToolOnlyWithManageHosts(t *testing.T) {
 		t.Fatalf("host tool missing: %v", names)
 	}
 	// 9000: the 8000B base plus the host tool (~0.9KB).
-	const budget = 9000
+	// 10200: cp and forward added ~1.1KB.
+	const budget = 10200
 	t.Logf("tools/list with host: %d bytes (budget %d)", size, budget)
 	if size > budget {
 		t.Errorf("tools/list is %d bytes, budget %d", size, budget)

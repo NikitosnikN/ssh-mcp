@@ -66,7 +66,7 @@ const (
 // maxConfirmRounds bounds elicitation retries for one tool call.
 const maxConfirmRounds = 3
 
-// New builds an MCP server with the 8 ssh-mcp tools and 3 resources.
+// New builds an MCP server with the ssh-mcp tools and 3 resources.
 func New(eng core.Engine, opts Options) *mcp.Server {
 	v := opts.Version
 	if v == "" {
@@ -116,6 +116,7 @@ func New(eng core.Engine, opts Options) *mcp.Server {
 			return eng.Wait(ctx, c, in)
 		})
 	addLogsTool(h, srv, eng)
+	addTransferTools(h, srv, eng)
 	if opts.ManageHosts {
 		addHostTool(h, srv, eng)
 	}
