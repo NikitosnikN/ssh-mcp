@@ -93,6 +93,8 @@ systemctl), and secrets are redacted. Use `raw: true` to turn this off.
 | `policy` | `action` check\|show, `cmd`, `mode`, `sandbox`, `category` |
 | `wait` | `host`/`session`, `for`: list of `{port}`, `{tcp:"h:p"}`, `{http, status?, contains?}`, `{service, state?}`, `{file}`, `{log, pattern}`, `{unit, pattern}`, `{cmd, contains?}`, `{job}`, `{process}`, each optionally with `absent`; `any`, `timeout` (60s default, 15m max), `interval` |
 | `logs` | one of `unit`, `file`, `docker`, `journal`; `since` (`10m`, `2h`, `boot`), `level` (debug…crit), `grep` (ERE), `lines` (2000 default), `since_last` (new lines only), `raw`, `max_templates`, `sort` (severity\|count\|time), `budget_tokens` |
+| `cp` | `action` upload\|download, `host`/`session`, `local` (absolute path on the ssh-mcp machine), `remote` (relative to the session cwd; an existing dir or a trailing `/` receives the source under its name), `recursive` |
+| `forward` | `action` open\|list\|close; open: `host`/`session`, `remote` (target on the host, `5432` = localhost:5432), `local` (listen address here, default 127.0.0.1 + the remote port or a free one), or `reverse: true` (host listens on `remote`, connects to `local` here; operator opt-in), or `name` (config preset); close: `id` or `all` |
 | `host` | only if enabled: `action` add\|rm, `alias`, `address` (`[user@]host[:port]`), `user`, `port`, `identity` (key path on the server), `password`/`passphrase` (**references only**: `env:NAME`, `file:/path`, `keyring`; never the secret itself), `proxy_jump`, `ssh_config`, `known_hosts`, `mode`/`max_mode` (capped by the operator), `trust` (record host key), `replace`, `temporary`, `keep_secrets` (rm) |
 
 Resources: `sshmcp://hosts`, `sshmcp://sessions`, `sshmcp://output/{id}`.
@@ -165,6 +167,16 @@ ssh-mcp fs prod stat /etc/hosts /etc/fstab
 ssh-mcp fs prod patch /etc/nginx/nginx.conf --old 'worker_processes 1;' --new 'worker_processes auto;'
 printf 'KEY=1\n' | ssh-mcp fs prod write /srv/app/.env --mode 0600
 
+ssh-mcp cp ./app.tar.gz prod:/tmp/          # upload; dst dir or trailing / = into it
+ssh-mcp cp -r prod:/etc/nginx ./nginx-bak    # download a tree
+ssh-mcp cp -s s3k7qa2 ./x.conf :conf/        # ":" = the session's host, path relative to its cwd
+
+ssh-mcp forward prod 5432                    # → f1 … up + "connect: 127.0.0.1:5432  e.g. psql …"
+ssh-mcp forward prod 15432:db.internal:5432  # local 15432 → db.internal:5432 seen from prod
+ssh-mcp forward prod -R 9000:3000            # prod localhost:9000 → 127.0.0.1:3000 here
+ssh-mcp forward list                         # state, reconnects, conns, tx/rx
+ssh-mcp forward close f1                     # or: close all
+
 ssh-mcp policy check 'find / -name "*.log" -delete' --mode readonly
 ssh-mcp policy show network
 ```
@@ -184,6 +196,12 @@ apply to the closest condition flag before them.
   periodically) → read the outcome.
 - **Deploy check:** `run 'systemctl restart app'` → `wait --service app --port
   8080 --http …/health` → `logs --unit app --new --level warn`.
+- **Ship a build:** `cp` upload (`recursive` for a dir) → `run` to install
+  → `wait --service …`. Use `cp` download to fetch dumps or logs for local
+  analysis instead of `cat`-ing large files.
+- **Reach a private service:** `forward open` with `remote` = the service port
+  → use the printed `connect:` address locally → `forward close` when done.
+  Check `forward list` if it stops working: `reconnecting` shows the error.
 - **Big output:** let it truncate, then `output oN --grep …`. Use `jq` for JSON
   output such as `docker inspect`, `ip -j addr` or `kubectl -o json`.
 
@@ -199,5 +217,12 @@ apply to the closest condition flag before them.
   running when the connection dropped may or may not have completed.
 - Sessions expire after 30 minutes idle (by default). Closing a session
   deletes its stored outputs and remote temp files.
+- `cp` local paths are on the machine running ssh-mcp, must be absolute,
+  and (for agents) lie under `transfer.local_roots`; SSH keys, shell rc files
+  and ssh-mcp's own config are always refused. Uploads need standard mode.
+- Forwards outlive sessions and keep running until closed; they are not
+  allowed in readonly mode. A forward that cannot connect at all is not
+  kept; one that was up retries forever (backoff up to 30s) and keeps its
+  local port.
 - In readonly mode with bwrap, `/tmp` is read-only too; write scratch files to
   `$TMPDIR` (a private `/dev/shm`), which disappears when the command ends.

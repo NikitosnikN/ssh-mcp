@@ -22,6 +22,9 @@ type Config struct {
 	HTTP     HTTP            `yaml:"http"`
 	Audit    Audit           `yaml:"audit"`
 	Agents   Agents          `yaml:"agents"`
+	Transfer Transfer        `yaml:"transfer"`
+	// Forwards are named port-forward presets (ssh-mcp forward open <name>).
+	Forwards map[string]ForwardPreset `yaml:"forwards"`
 
 	// Path is the file the config was loaded from ("" when defaults only).
 	Path string `yaml:"-"`
@@ -39,6 +42,9 @@ type Agents struct {
 	// MaxMode is the max_mode ceiling written to hosts added by agents
 	// ("standard" when empty).
 	MaxMode string `yaml:"max_mode"`
+	// RemoteForwards lets MCP clients open remote (ssh -R) forwards, which
+	// expose a local address to the host (off by default).
+	RemoteForwards bool `yaml:"remote_forwards"`
 }
 
 type Defaults struct {
@@ -170,6 +176,7 @@ func Load(path string) (*Config, error) {
 	cfg.Defaults.Storage.Dir = ExpandHome(cfg.Defaults.Storage.Dir)
 	cfg.Audit.File = ExpandHome(cfg.Audit.File)
 	cfg.HTTP.TokensFile = ExpandHome(cfg.HTTP.TokensFile)
+	cfg.Transfer.expand()
 	for name, h := range cfg.Hosts {
 		h.Identity = ExpandHome(h.Identity)
 		h.KnownHosts = ExpandHome(h.KnownHosts)
@@ -185,6 +192,9 @@ func (c *Config) Validate() error {
 	}
 	if !validMode(c.Agents.MaxMode, true) {
 		return fmt.Errorf("agents.max_mode: invalid mode %q", c.Agents.MaxMode)
+	}
+	if err := c.validateForwards(); err != nil {
+		return err
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()

@@ -1,4 +1,4 @@
-.PHONY: build dist test race fuzz lint e2e live
+.PHONY: build dist test race fuzz lint e2e e2e-mock live
 
 GO ?= go
 VERSION ?= $(shell git describe --tags --always --dirty)
@@ -23,6 +23,11 @@ fuzz:
 
 lint:
 	golangci-lint run ./...
+
+# The real binary (server, CLI, MCP) against the in-process SSH emulator; no
+# docker. Also part of `make test` (skipped with -short).
+e2e-mock:
+	$(GO) test -count=1 -v ./test/e2emock/...
 
 # Needs docker; builds an ubuntu sshd image and drives the real binary.
 e2e:

@@ -76,6 +76,17 @@ server:
   status/body, service state, file, new log line, command, job, process.
 - **`fs`.** SFTP read with line ranges, `ls`, `stat`, atomic `write`, exact
   `patch`.
+- **`cp`.** Copy files and directory trees between this machine and a host
+  in either direction, scp-style (`ssh-mcp cp -r ./site prod:/var/www/`).
+  Atomic writes (temp file + rename), symlinks skipped, every path checked by
+  the policy before anything is copied; uploads are refused in readonly.
+- **`forward`.** Long-lived TCP port forwards: local (`-L`, the default) and
+  reverse (`-R`). A supervisor reconnects with backoff when the SSH
+  connection drops, keeping the local port; `forward list` shows the state
+  (`up`, `reconnecting (attempt 3, next in 4s): …`, `failed`), connections
+  and traffic. Ports default to the remote one (or a free one), well-known
+  ports get a ready connect hint (`psql -h 127.0.0.1 -p 5432 …`), and config
+  presets can start with the server.
 - **HTTP server.** Loopback by default; TLS + bearer tokens with namespaces,
   allowed hosts and a max mode per token; `/healthz`, `/metrics`.
 - **Audit.** One JSONL record per command with policy decision, exit,
@@ -154,6 +165,15 @@ audit:
 agents:
   manage_hosts: false       # true: MCP clients get a `host` tool (add/rm hosts)
   max_mode: standard        # ceiling for hosts added by agents (never above this)
+  remote_forwards: false    # true: MCP clients may open reverse (-R) forwards
+
+transfer:                   # limits cp for MCP clients and token holders
+  local_roots: [~/work, /tmp]   # default: home and the temp dir
+  deny_local: ["**/*.pem"]      # on top of the built-in list (keys, rc files, ssh-mcp config)
+
+forwards:                   # named presets: ssh-mcp forward pg
+  pg: {host: prod, remote: 5432, local: 15432, autostart: true}
+  web: {host: prod, remote: 8080, local: 3000, reverse: true}
 ```
 
 Authentication order: ssh-agent, `identity`, keys from ssh_config, then
@@ -291,6 +311,18 @@ ssh-mcp fs prod read /etc/nginx/nginx.conf --lines 1-40
 ssh-mcp fs prod patch /etc/nginx/nginx.conf --old 'worker_processes 1;' --new 'worker_processes auto;'
 echo 'hello' | ssh-mcp fs prod write /srv/app/NOTE --mode 0644
 
+# copy files (local paths are on the server machine; relative = current dir)
+ssh-mcp cp ./dist.tar.gz prod:/tmp/
+ssh-mcp cp -r prod:/etc/nginx ./nginx-backup
+
+# port forwards: stay up and reconnect until closed
+ssh-mcp forward prod 5432                 # 127.0.0.1:5432 → prod localhost:5432
+ssh-mcp forward prod 8443:grafana:3000    # 127.0.0.1:8443 → grafana:3000 as seen from prod
+ssh-mcp forward prod -R 9000:3000         # prod localhost:9000 → 127.0.0.1:3000 here
+ssh-mcp forward pg                        # a preset from the config
+ssh-mcp forward list                      # f1 pg prod L 127.0.0.1:15432 → localhost:5432 up 2h · conns 1 (14 total) · tx 3.1K rx 120.4K
+ssh-mcp forward close f1                  # or: close all
+
 # policy
 ssh-mcp policy check 'find / -name "*.log" -delete' --mode readonly
 ssh-mcp policy show network
@@ -327,6 +359,7 @@ make test     # unit + integration tests (in-process SSH server emulator)
 make race     # vet + race detector
 make fuzz     # FUZZTIME=2m make fuzz
 make lint     # golangci-lint
+make e2e-mock # the real binary (server, CLI, MCP) against the SSH emulator; no docker
 make e2e      # docker: ubuntu sshd + bwrap, drives the real binary
 SSH_MCP_E2E_POLICY=1 make e2e   # include readonly policy cases
 ```

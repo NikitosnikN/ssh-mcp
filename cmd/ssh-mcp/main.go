@@ -151,6 +151,13 @@ func runServe(ctx context.Context, args []string, f serveFlags, stderr io.Writer
 		fmt.Fprintf(stderr, "ssh-mcp: %v\n", err)
 		return client.ExitUsage
 	}
+	// Presets marked autostart connect in the background: an unreachable
+	// host must not delay the server, its forwards keep retrying.
+	go func() {
+		for _, err := range eng.StartForwards(ctx) {
+			logger.Warn("autostart forward", "err", err)
+		}
+	}()
 	if err := srv.ListenAndServe(ctx); err != nil {
 		fmt.Fprintf(stderr, "ssh-mcp: serve: %v\n", err)
 		return client.ExitFail

@@ -29,7 +29,7 @@ cmd/ssh-mcp ──► client (CLI, HTTP client) ──HTTP──► server ─�
 ```
 
 `core.Engine` (`internal/core`) is the single contract: one method per tool
-(`Run, Output, Job, FS, Overview, Session, Policy, Wait, Logs, Host`), each taking
+(`Run, Output, Job, FS, Overview, Session, Policy, Wait, Logs, Host, Copy, Forward`), each taking
 `(ctx, core.Caller, <Tool>Request)` and returning `*core.Response{Text, Data,
 IsError, Failed, Confirm}`. The MCP tools, the REST endpoints
 (`/api/v1/<tool>`) and the CLI commands are thin adapters over it — a new
@@ -52,6 +52,8 @@ in `mcpserver`, `server/rest.go` and `client`.
 | `internal/facts` | overview script, parser and renderer |
 | `internal/logpat` | log level detection, masking, template clustering, rendering |
 | `internal/sftpfs` | SFTP read/ls/stat/atomic write/patch |
+| `internal/transfer` | `cp`: planned, policy-checked, atomic upload/download of files and trees over SFTP |
+| `internal/forward` | port-forward manager: local/reverse listeners, supervisor with reconnect backoff, state and traffic counters, status rendering and connect hints |
 | `internal/mcpserver` | MCP tools and resources (go-sdk), elicitation for confirmations |
 | `internal/server` | HTTP server: `/mcp`, `/api/v1/*`, `/healthz`, `/metrics`, bearer tokens, TLS |
 | `internal/client` | CLI commands (urfave/cli v3), HTTP client, autostart/detach |
@@ -83,6 +85,14 @@ in `mcpserver`, `server/rest.go` and `client`.
 - Session ids are random (`s` + 6 chars); local dirs are
   `<storage.dir>/ssh-mcp-<sid>/` with an `.owner` file — never delete dirs
   owned by a live process.
+- **Local paths** (`cp`) of MCP callers and token holders must lie under
+  `transfer.local_roots` and match no deny pattern after symlink resolution
+  (`engine/localpath.go`); every remote path passes the guard as a read.
+  The whole tree is planned and checked before the first byte is written.
+- **Forwards** belong to a namespace, not a session; they are refused in
+  readonly, close with their host (`dropHost`) and on engine close. Reverse
+  forwards from MCP need `agents.remote_forwards`; agents' local listeners
+  are loopback-only.
 - Remote timeouts/cancellation kill the process group over a separate
   channel (OpenSSH ignores signal requests for root).
 - MCP tool descriptions and schemas are size-budgeted
@@ -108,6 +118,7 @@ in `mcpserver`, `server/rest.go` and `client`.
 | `make test` / `make race` | unit + integration against `sshtest` |
 | `make fuzz` | all `Fuzz*` targets (`FUZZTIME`, default 30s) |
 | `make lint` | golangci-lint |
+| `make e2e-mock` | the built binary (serve, CLI, MCP client) against `sshtest`; no docker; also part of `make test` unless `-short` |
 | `make e2e` | docker ubuntu sshd + bwrap, drives the built binary (`-tags e2e`); `SSH_MCP_E2E_POLICY=1` adds readonly cases |
 | `make live` | against a real host (`-tags live`): `SSH_MCP_LIVE_HOST=user@addr SSH_MCP_LIVE_KEY=path`; creates and removes its own scratch dir |
 

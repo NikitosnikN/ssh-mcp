@@ -9,6 +9,7 @@ import (
 	"github.com/NikitosnikN/ssh-mcp/internal/audit"
 	"github.com/NikitosnikN/ssh-mcp/internal/config"
 	"github.com/NikitosnikN/ssh-mcp/internal/core"
+	"github.com/NikitosnikN/ssh-mcp/internal/forward"
 	"github.com/NikitosnikN/ssh-mcp/internal/secret"
 	"github.com/NikitosnikN/ssh-mcp/internal/sshpool"
 )
@@ -256,9 +257,11 @@ func (e *Engine) closeHostSessions(alias string) int {
 	return n
 }
 
-// dropHost closes the sessions of alias and forgets its cached probe results.
+// dropHost closes the sessions and port forwards of alias and forgets its
+// cached probe results. It returns the number of sessions closed.
 func (e *Engine) dropHost(alias string) int {
 	n := e.closeHostSessions(alias)
+	e.fwd.CloseWhere(func(in forward.Info) bool { return in.Host == alias })
 	e.mu.Lock()
 	delete(e.probes, alias)
 	delete(e.factsCache, alias)
